@@ -137,6 +137,16 @@ the collision and nothing behind the old line reaches the new half-plane), `IsHe
 (symmetry), and `IsHeadE.highway` (if the extras avoid the final road forever, the ant runs
 away forever). All use only the standard axioms.
 
+**The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
+turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
+and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
+direction is given by `pathElt`, the **product in G of the path's gadget elements**. The
+invariant tracks a head at `g`, its extra cells, the remaining switch cells, and a "junk"
+bound on everything left behind the line. The conditions mention only group elements and
+cell sets, never intermediate states. As a check that they can be met, `one_bit_via_paths`
+re-derives the one-bit checker from the general theorem. Beyond the standard axioms,
+`path_correct` depends only on the finite facts about the two turn gadgets' model runs.
+
 The checkers above are explicit, finite constructions. A correctness theorem for the whole
 compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
 general gadget lemma.

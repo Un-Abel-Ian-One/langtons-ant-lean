@@ -16,3 +16,4 @@ import Lpl.Symmetry
 import Lpl.Anywhere
 import Lpl.Gadgets
 import Lpl.Paths
+import Lpl.PathThm
