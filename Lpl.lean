@@ -9,3 +9,6 @@ import Lpl.CompInt
 import Lpl.CompAnt
 import Lpl.DeepTheorem
 import Lpl.Seed
+import Lpl.Checker1
+import Lpl.Checker2
+import Lpl.Checker3

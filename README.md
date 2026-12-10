@@ -84,13 +84,44 @@ bookkeeping is in `Lpl/CompInt.lean` (integer arithmetic is primitive recursive)
 `Lpl/CompAnt.lean` (a list-based ant, proved to behave exactly like the original, is
 primitive recursive).
 
+## The ant as a proof checker
+
+Checking a given proof is decidable, unlike deciding whether a statement has a proof, so
+nothing above rules out an ant that *checks* proofs. These files build one. The input is
+written into the grid as switch cells, and the verdict is the direction of the highway the
+ant finally runs away on.
+
+* **One bit** (`Lpl/Checker1.lean`, `checker1_spec`): a single cell in the path of the
+  seed's highway turns it south-east when black. Otherwise it continues south-west.
+* **Composition** (`Lpl/Checker2.lean`, `tree2_spec`, `tree2_computes`): a two-level
+  decision tree. The final shift is `(a ? +2 : −2, b ? +2 : −2)`, so the direction spells
+  out both input bits, and the ant computes any function of two bits. One switch is a
+  copy of another slid 40 periods along the highway. This works because a highway
+  repeats exactly (the locality lemma).
+* **A satisfiability checker** (`Lpl/Checker3.lean`, `checker3_spec`): for the formula
+  `(a ∨ b) ∧ (¬a ∨ c) ∧ (¬b ∨ ¬c)`, for every assignment, the ant ends on a highway that
+  runs north-west **if and only if** the assignment satisfies the formula. The layout
+  (6 switch cells) was produced by `tools/compiler.py`, and the Lean file by
+  `tools/gen_lean.py`. The Lean proofs do not depend on these tools being correct: all
+  8 inputs are checked in Lean.
+
+All four verdicts are the same highway pointing different ways, so their cycle elements
+are conjugate, and the readout map π sends every one of them to the identity of G′.
+G′ records *that* the computation finished, while the direction (information in G about
+which lift the runaway chose) carries the answer.
+
+These are explicit, finite constructions. A general compiler correctness theorem (every
+proof of every size) is not proved here.
+
 ## Trust and axioms
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
-`Quot.sound`), **except** the two theorems in `Lpl/ClassicHighway.lean`. These replay
-over 10,000 ant steps, which is too slow for Lean's kernel, so they use
-`native_decide`, which also trusts Lean's compiler. No other file depends on them. In
-particular the main theorem does not. To check any theorem yourself:
+`Quot.sound`), **except** those in `Lpl/ClassicHighway.lean` and in the checker files
+(`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`). These replay thousands
+to tens of thousands of ant steps, which is too slow for Lean's kernel on modest
+hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
+check appears by name in `#print axioms`. No other file depends on them. In particular
+the main undecidability theorem does not. To check any theorem yourself:
 
 ```lean
 import Lpl
