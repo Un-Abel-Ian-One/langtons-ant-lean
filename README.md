@@ -11,7 +11,7 @@ computers can decide. Starting from the definition of the ant, it proves:
   ants, with any computable readout of the highway, can decide the halting problem;
 * yet the ant can **check**: every Boolean function (for example a proof checker of a fixed
   size) is computed by an explicit ant layout, with the answer read off the direction of the
-  final highway (`ant_computes`).
+  final highway (`ant_computes`, `every_function`).
 
 Everything is machine-checked. There is no `sorry`, and the axioms used are listed
 below.
@@ -199,6 +199,14 @@ An induction that tracks which black cells lie outside each subtree, and why the
 
 Beyond the standard axioms, it depends only on finite facts about the two gadget models,
 each simulated once. No input, and no tree, requires simulating the ant.
+
+> **`every_function`** (`Lpl/EveryFunction.lean`): for every `n`, every
+> `f : (Fin n → Bool) → Bool` and every input `b`, the ant on `layoutOf n f`, with `b`
+> written into the grid, ends on a highway heading south-east **if and only if** `f b = true`.
+
+The layout uses the truth-table tree of `f` (`BTree.ofFun`, proved correct by
+`BTree.eval_ofFun`). The input encoding `encodeInput` writes the `n` bits as variables
+`0, …, n-1` and sets one extra constant bit, whose switch cell is always black.
 
 ## Trust and axioms
 
