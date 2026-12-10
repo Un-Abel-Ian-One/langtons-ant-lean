@@ -208,6 +208,16 @@ The layout uses the truth-table tree of `f` (`BTree.ofFun`, proved correct by
 `BTree.eval_ofFun`). The input encoding `encodeInput` writes the `n` bits as variables
 `0, …, n-1` and sets one extra constant bit, whose switch cell is always black.
 
+**Example: the ant checks resolution proofs** (`Lpl/ResolutionChecker.lean`). For the
+unsatisfiable formula `F = (x ∨ y) ∧ (x ∨ ¬y) ∧ (¬x ∨ y) ∧ (¬x ∨ ¬y)`, a 3-step resolution
+refutation is encoded in 21 bits. The checker is sound (`accepts_sound`: if it accepts, no
+assignment satisfies `F`). By `every_function`, on each of the 2²¹ inputs the ant runs
+south-east exactly when the input is a valid refutation (`ant_checks_resolution`), so a
+south-east verdict guarantees `F` is unsatisfiable (`ant_verdict_sound`). The refutation
+"x, ¬x, ⊥" is accepted (`ant_accepts_refutation`), and a near miss with the wrong pivot is
+rejected. The layout has about two million switch cells, but nothing needs to be built or
+simulated: the theorem covers it symbolically.
+
 ## Trust and axioms
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,

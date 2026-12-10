@@ -23,3 +23,4 @@ import Lpl.Spacing
 import Lpl.SpacingProof
 import Lpl.SpacingProof2
 import Lpl.EveryFunction
+import Lpl.ResolutionChecker
