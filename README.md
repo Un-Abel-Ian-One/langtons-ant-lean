@@ -233,6 +233,17 @@ These are explorations, not proofs. They concern the highway conjecture, which r
   pure translation every two steps: a period-2 highway. With a finite line it does this for
   exactly `2L` steps, then becomes chaotic for exactly 2,635 steps (independent of `L`), then
   settles onto the usual 104-step highway.
+* `zigzag_design.py`: on fresh cells the ant reads the original colours, so any sequence of
+  north-east and north-west diagonal steps can be designed in advance (one black cell per step).
+  Two consecutive steps always move exactly one diagonal square, because the ant always turns.
+  When the prepared pattern runs out, the ant becomes chaotic and then settles onto the
+  104-step highway.
+* `flip_survey.py`: for each of the 1,376 cells the classic ant first visits before its highway
+  starts, start instead from a grid with just that cell black. All 1,376 variants settle onto a
+  highway within 200,000 steps, in all four directions. The settling step ranges from 310 to
+  106,258 (median 9,929; the unperturbed ant settles at step 9,977). By locality
+  (`run_addBlack`), flipping a cell the ant has not yet visited changes nothing before its first
+  visit, so first visits are exactly the moments where a prepared pattern can steer the ant.
 
 ## Trust and axioms
 
