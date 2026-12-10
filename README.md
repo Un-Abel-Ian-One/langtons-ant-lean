@@ -1,0 +1,140 @@
+# Langton's ant, group readouts, and undecidability
+
+A Lean 4 + Mathlib formalization that connects Langton's ant to the limits of what
+computers can decide. Starting from the definition of the ant, it proves:
+
+* the ant's walk is an element of the group of rigid motions of the grid;
+* a highway's period maps to the identity of a quotient "readout" group G′;
+* the classic highway (from a blank grid) really is permanent;
+* there is an exact, finitely checkable certificate for "the ant has settled";
+* **if** the highway conjecture is true, then no computable way of encoding programs as
+  ants, with any computable readout of the highway, can decide the halting problem.
+
+Everything is machine-checked. There is no `sorry`, and the axioms used are listed
+below.
+
+## What this does and does not claim
+
+* It does **not** solve the highway conjecture (that the ant always settles onto a
+  highway from any finite starting pattern). That is an open problem. The main theorem
+  is *conditional* on it.
+* It does **not** show that every mathematical statement can be proved or decided by a
+  computer. It shows the opposite, through the ant. The underlying impossibility is
+  the classical undecidability of the halting problem (Turing), already formalized in
+  Mathlib. What is new here is the connection to Langton's ant through the groups G and
+  G′, checked in Lean from the definition of the ant upwards.
+
+## The mathematics in brief
+
+**The ant, algebraically** (`Lpl/Ant.lean`). Cell colours are 𝔽₂ (`ZMod 2`), so flipping
+a colour is adding 1. Headings are ℤ/4 (`ZMod 4`), so turning is ±1. Positions are ℤ².
+Rotations are given by cosine/sine tables, and the group law reduces to the
+angle-addition formulas.
+
+**The walk is a group element** (`Lpl/Highway.lean`). Each step is a rigid motion in
+G = ℤ² ⋊ ℤ/4, and depends only on the bit the ant reads. Words of bits map
+homomorphically into G (`wordMotion_append`). After n steps, the ant's position and
+heading are its start moved by the group element of the bits it read (`frame_run`).
+On a highway with period p, every period moves the ant by the same element g, so k
+periods move it by gᵏ (`frame_highway`).
+
+**The readout group** (`Lpl/Readout.lean`). For the classic highway,
+g = translation by (−2, 2), computed in the ant's own frame. G′ = G / ⟨⟨g⟩⟩ is the
+quotient by the normal closure of g, with quotient map π. Then π(g) = 1, every
+homomorphism killing g factors uniquely through G′ (`readout_universal`), and on a
+highway the readout π(walk) stops changing after each period (`readout_closes`).
+g is a commutator in G, so every homomorphism from G into an *abelian* group sends it
+to the identity (`abelian_readout_trivial`).
+
+**An example: lifting the identity of G′ back to a highway** (`Lpl/Seed.lean`). A
+21-cell starting pattern that is a highway from step 0 (`seed_highway`), with cycle
+exactly g (`seed_cycle`). In G its walk after k periods is gᵏ ≠ 1 (`seed_walk_ne_one`),
+but its readout in G′ is the identity at every period (`seed_readout`). The same
+highway observed from a different phase has a *conjugate* cycle (`seedShifted_cycle`),
+which is why G′ must be built from the *normal* closure of g. These theorems are checked
+by Lean's kernel directly.
+
+**The highway certificate** (`Lpl/Certificate.lean`, `Lpl/Completeness.lean`). A finite
+check at step T: the ant, one period later, faces the same way, is a shifted copy of
+itself on the half-plane ahead, and during that period reads only cells in that
+half-plane. Soundness (`cert_sound`) is proved via a locality lemma. Completeness
+(`cert_complete`) is proved via a conserved quantity: the colour difference between
+the ant and itself one period later never changes. Together:
+`hasHighway_iff_cert` says an ant settles **if and only if** some certificate holds.
+Completeness does not rely on the Bunimovich–Troubetzkoy theorem: bounded loops are
+also caught, because flipping a cell twice is no change in 𝔽₂.
+
+**The classic highway is permanent** (`Lpl/ClassicHighway.lean`). From a blank grid,
+from step 9977 on, the ant's bits repeat with period 104 forever (`classic_highway`).
+
+**Undecidability** (`Lpl/Undecidable.lean`, `Lpl/DeepTheorem.lean`).
+
+* `no_encoding_of_conjecture`: if the conjecture holds, "the ant settles" cannot track
+  halting, because it would always say yes.
+* `settling_undecidable`: if some encoding does track halting, then no algorithm can
+  tell which encoded ants settle.
+* `no_computable_readout` (the main theorem): if the conjecture holds, then for **any**
+  computable encoding of programs as ants, and **any** readout computable from a
+  highway certificate, the readout does not answer every halting question correctly.
+
+The proof searches all candidate certificates. Under the conjecture the search always
+stops (completeness), and checking a candidate is computable, so the procedure would
+decide the halting problem, which Mathlib proves impossible. The computability
+bookkeeping is in `Lpl/CompInt.lean` (integer arithmetic is primitive recursive) and
+`Lpl/CompAnt.lean` (a list-based ant, proved to behave exactly like the original, is
+primitive recursive).
+
+## Trust and axioms
+
+Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
+`Quot.sound`), **except** the two theorems in `Lpl/ClassicHighway.lean`. These replay
+over 10,000 ant steps, which is too slow for Lean's kernel, so they use
+`native_decide`, which also trusts Lean's compiler. No other file depends on them. In
+particular the main theorem does not. To check any theorem yourself:
+
+```lean
+import Lpl
+#print axioms Ant.no_computable_readout
+```
+
+## Building
+
+Requires [elan](https://github.com/leanprover/elan). The project pins Lean
+`v4.36.0` and Mathlib `v4.36.0`.
+
+```sh
+lake exe cache get   # download prebuilt Mathlib (several GB)
+lake build           # check every proof
+```
+
+`Explore.lean` contains `#eval` experiments (the highway's 104-bit cycle word, its group
+element, and so on). Run it with `lake env lean Explore.lean`.
+
+## Prior work
+
+* C. G. Langton, *Studying artificial life with cellular automata*, Physica D (1986):
+  introduces the ant.
+* L. A. Bunimovich and S. E. Troubetzkoy, *Recurrence properties of Lorentz lattice gas
+  cellular automata*, J. Stat. Phys. (1992): every trajectory is unbounded.
+* A. Gajardo, A. Moreira and E. Goles, *Complexity of Langton's ant*, Discrete Applied
+  Mathematics (2002): computational power of the ant.
+* The emergence of the period-104 highway after about 10,000 steps is well known from
+  simulation.
+* The undecidability of the halting problem used here is from Mathlib's computability
+  library (`ComputablePred.halting_problem`).
+
+## How this was made
+
+Developed with the assistance of Claude (Anthropic), working interactively. All proofs
+are checked by Lean; human review by people experienced with Lean and Mathlib is
+welcome.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
+See [`LICENSE.md`](LICENSE.md).
+
+In short: free to use, study, modify and share for any **noncommercial** purpose,
+including personal research and use by educational institutions and public research
+organizations. Commercial use is not permitted without separate permission from the
+licensor. The license text is authoritative; this summary is not.
