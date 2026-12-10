@@ -295,6 +295,18 @@ Developed with the assistance of Claude (Anthropic), working interactively. All 
 are checked by Lean; human review by people experienced with Lean and Mathlib is
 welcome.
 
+## Authorship
+
+This work is published under the pseudonym Un-Abel-Ian-One. The author has kept a
+private statement of authorship, with a random nonce, whose SHA-256 hash is:
+
+```
+8b448055868f8e27ccacb4423d6668c175b87ff8775e441047ab67eb22f417e3
+```
+
+The author can reveal that file at any time to show that they wrote this repository.
+The hash was published with the repository's first public version.
+
 ## License
 
 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
