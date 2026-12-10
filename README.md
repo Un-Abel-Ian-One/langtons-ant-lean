@@ -218,6 +218,22 @@ south-east verdict guarantees `F` is unsatisfiable (`ant_verdict_sound`). The re
 rejected. The layout has about two million switch cells, but nothing needs to be built or
 simulated: the theorem covers it symbolically.
 
+## Experiments (Python, in `tools/`)
+
+These are explorations, not proofs. They concern the highway conjecture, which remains open.
+
+* `trail_crossing.py`, `conveyor_experiments.py`, `conveyor_map.py`: a highway that hits an old
+  highway trail at a right angle is carried quickly back to the trail's start and leaves in the
+  opposite direction (a **conveyor**). Over hundreds of phases and depths, the ride is a fixed
+  half-turn element of G, and its class in G′ depends only on the hit position modulo the
+  trail's period. The ride damages the trail, and a second highway hitting the damaged trail
+  is not conveyed. Half-turns square to the identity, so a reusable out-and-back conveyor loop
+  would close up after two laps, which Bunimovich–Troubetzkoy rules out.
+* `line_walk.py`: on a diagonal line of black cells the ant alternates right and left turns, a
+  pure translation every two steps: a period-2 highway. With a finite line it does this for
+  exactly `2L` steps, then becomes chaotic for exactly 2,635 steps (independent of `L`), then
+  settles onto the usual 104-step highway.
+
 ## Trust and axioms
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
