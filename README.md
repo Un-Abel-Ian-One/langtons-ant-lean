@@ -120,6 +120,15 @@ transfer from a model to the real grid (`cert_transfer`). Combining these:
 along the highway still turns it south-east forever. Only one model run is computed, and
 everything involving `k` is symbolic.
 
+**A gadget library in normal form** (`Lpl/Gadgets.lean`). `IsHead g s` says that on the
+half-plane ahead, `s` looks exactly like the seed moved by `g ∈ G`. Certificates survive
+every rigid motion (`cert_move`), so a head at any `g` is a highway forever (`IsHead.highway`),
+and heads move with G (`IsHead.move`). `turn_anywhere` turns finite facts about one model run
+into a theorem for every distance. Its instances `turnL_anywhere` and `turnR_anywhere` show
+that the left-turn (SW → SE) and right-turn (SW → NW) switches, placed `k` periods along,
+produce heads at `⟨3, (-35, -48) + k • (-2, -2)⟩` and `⟨1, (-39, -22) + k • (-2, -2)⟩`. A path
+through a decision tree is then a product of group elements, one per gadget.
+
 The checkers above are explicit, finite constructions. A correctness theorem for the whole
 compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
 general gadget lemma.
@@ -128,8 +137,9 @@ general gadget lemma.
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
-(`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`) and `Lpl/Anywhere.lean`
-(three finite facts about its single model run). These replay thousands
+(`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
+single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`. The general lemmas in those
+two files use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, which is too slow for Lean's kernel on modest
 hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. No other file depends on them. In particular
