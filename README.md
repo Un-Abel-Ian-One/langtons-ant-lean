@@ -185,7 +185,12 @@ layouts (runs of up to 400,000 steps) agrees.
 
 Earlier checkers (Checker1–3) were explicit, finite constructions verified by simulating
 every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. Not yet proved: that the tick layout passes the test for every tree of every size (the
-geometric half of the general spacing theorem; the logical half is `compileL_parity`).
+geometric half of the general spacing theorem; the logical half is `compileL_parity`). Progress
+in `Lpl/SpacingProof.lean`: each switch head lands within 7 of its tick (`tickD_spec`,
+`head_lands`), the compiler's state invariant is preserved (`stateOK_turn`, `stateOK_stay`),
+and **every switch cell of a compiled tree of any size lies in a predicted zone**
+(`compileL_cells_zone`). What remains is the matching statement for the boxes around each
+input's path, and the separation argument that combines the two.
 
 ## Trust and axioms
 

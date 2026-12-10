@@ -20,3 +20,4 @@ import Lpl.PathThm
 import Lpl.Stair
 import Lpl.Trees
 import Lpl.Spacing
+import Lpl.SpacingProof
