@@ -8,7 +8,10 @@ computers can decide. Starting from the definition of the ant, it proves:
 * the classic highway (from a blank grid) really is permanent;
 * there is an exact, finitely checkable certificate for "the ant has settled";
 * **if** the highway conjecture is true, then no computable way of encoding programs as
-  ants, with any computable readout of the highway, can decide the halting problem.
+  ants, with any computable readout of the highway, can decide the halting problem;
+* yet the ant can **check**: every Boolean function (for example a proof checker of a fixed
+  size) is computed by an explicit ant layout, with the answer read off the direction of the
+  final highway (`ant_computes`).
 
 Everything is machine-checked. There is no `sorry`, and the axioms used are listed
 below.
@@ -184,13 +187,18 @@ south-east exactly when the function is true. A Python simulation of the real an
 layouts (runs of up to 400,000 steps) agrees.
 
 Earlier checkers (Checker1–3) were explicit, finite constructions verified by simulating
-every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. Not yet proved: that the tick layout passes the test for every tree of every size (the
-geometric half of the general spacing theorem; the logical half is `compileL_parity`). Progress
-in `Lpl/SpacingProof.lean`: each switch head lands within 7 of its tick (`tickD_spec`,
-`head_lands`), the compiler's state invariant is preserved (`stateOK_turn`, `stateOK_stay`),
-and **every switch cell of a compiled tree of any size lies in a predicted zone**
-(`compileL_cells_zone`). What remains is the matching statement for the boxes around each
-input's path, and the separation argument that combines the two.
+every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. **The general theorem is proved** (`Lpl/SpacingProof.lean`, `Lpl/SpacingProof2.lean`). Every
+switch cell of a compiled tree of any size lies in a predicted zone (`compileL_cells_zone`).
+An induction that tracks which black cells lie outside each subtree, and why they are safe
+(`ExtOK`), shows that every compiled tree passes the arithmetic test on every input
+(`compileL_check`, standard axioms only). Together with the logical half and the checker theorem:
+
+> **`ant_computes`**: for every decision tree `t`, hence every Boolean function, and every
+> input `x`, the ant on the compiled layout with `x` written into the grid ends on a highway
+> heading south-east **if and only if** `t` is true on `x`.
+
+Beyond the standard axioms, it depends only on finite facts about the two gadget models,
+each simulated once. No input, and no tree, requires simulating the ant.
 
 ## Trust and axioms
 
