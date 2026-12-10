@@ -170,16 +170,31 @@ as a parity tree with five switch cells. It is verified for all 8 inputs through
 theorem, by arithmetic on cell coordinates. Its only computational facts are about the two
 gadget models, each simulated once. No input requires simulating the ant.
 
+**From any Boolean function to a layout** (`Lpl/Spacing.lean`). `compileL` compiles an ordinary
+decision tree into a parity tree of switches. Reading `v` turns when `x v = true`, and a leaf
+with the wrong turn parity gets a forced turn on a constant input bit whose cell is always
+black. Distances follow a **tick layout**: each switch lands on the next multiple of a large
+gap (1024) in its direction of travel, so every switch cell has its own position, far from
+every other branch's road. `compileL_parity` proves **logical correctness for every tree**:
+the turn parity equals the tree's value on every input (standard axioms only).
+`two_var_checker` (the arithmetic test checked by Lean's kernel) and `three_var_checker`
+(evaluated by `native_decide`: integer arithmetic on cell coordinates, no ant steps) cover
+**every Boolean function of two and of three variables**: on every input, the ant ends
+south-east exactly when the function is true. A Python simulation of the real ant on spaced
+layouts (runs of up to 400,000 steps) agrees.
+
 Earlier checkers (Checker1–3) were explicit, finite constructions verified by simulating
-every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. Not yet proved: that every Boolean function has a layout passing the test for all inputs (a general spacing scheme).
+every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. Not yet proved: that the tick layout passes the test for every tree of every size (the
+geometric half of the general spacing theorem; the logical half is `compileL_parity`).
 
 ## Trust and axioms
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
-single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`. The general lemmas in those
-two files use only the standard axioms. These replay thousands
+single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
+`Lpl/Trees.lean`, and the arithmetic check `layout3_check` in `Lpl/Spacing.lean`. The general
+lemmas in those files use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, which is too slow for Lean's kernel on modest
 hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. No other file depends on them. In particular
