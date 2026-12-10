@@ -158,9 +158,20 @@ number**. Because the turn parity is the verdict, any Boolean function can be la
 decision tree of staircases, given cells for both `x = 0` and `x = 1`. `one_bit_via_stairs`
 checks the conditions on a concrete layout.
 
-The checkers above are explicit, finite constructions. A correctness theorem for the whole
-compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
-general gadget lemma.
+**Decision trees: the general checker theorem** (`Lpl/Trees.lean`). A `DTree` node drives `d`
+periods to a switch for a literal "`x v = pol`". The ant turns if the literal holds and drives
+on otherwise. The input is written into the grid as the switch cells of the true literals.
+Every road, collision and final ray lies in a known box in the `(aC, bC)` coordinates, so the
+staircase conditions reduce to integer inequalities: `stairCheck`, proved sound by
+`stairCheck_sound`. **`DTree.correct`**: if the test passes for an input, the ant ends on a
+highway, south-west after an even number of turns and south-east after an odd number.
+**`phi3_checker`**: the satisfiability checker for `(a ∨ b) ∧ (¬a ∨ c) ∧ (¬b ∨ ¬c)`, laid out
+as a parity tree with five switch cells. It is verified for all 8 inputs through the general
+theorem, by arithmetic on cell coordinates. Its only computational facts are about the two
+gadget models, each simulated once. No input requires simulating the ant.
+
+Earlier checkers (Checker1–3) were explicit, finite constructions verified by simulating
+every input. Status of the general compiler: `DTree.correct` proves every decision-tree layout correct for each input that passes the arithmetic test `stairCheck`. Not yet proved: that every Boolean function has a layout passing the test for all inputs (a general spacing scheme).
 
 ## Trust and axioms
 
