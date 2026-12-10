@@ -129,6 +129,14 @@ that the left-turn (SW → SE) and right-turn (SW → NW) switches, placed `k` p
 produce heads at `⟨3, (-35, -48) + k • (-2, -2)⟩` and `⟨1, (-39, -22) + k • (-2, -2)⟩`. A path
 through a decision tree is then a product of group elements, one per gadget.
 
+**Heads with extra cells** (`Lpl/Paths.lean`), the building blocks for paths through a
+decision tree. In a real layout the half-plane ahead also holds the switch cells of later
+gadgets and of other branches. `IsHeadE g E s` allows such extra cells `E`. The building
+blocks are `straightE` (road, if the extras avoid it), `turnE` (a turn, if the extras avoid
+the collision and nothing behind the old line reaches the new half-plane), `IsHeadE.move`
+(symmetry), and `IsHeadE.highway` (if the extras avoid the final road forever, the ant runs
+away forever). All use only the standard axioms.
+
 The checkers above are explicit, finite constructions. A correctness theorem for the whole
 compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
 general gadget lemma.

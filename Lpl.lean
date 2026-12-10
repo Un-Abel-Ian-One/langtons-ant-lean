@@ -15,3 +15,4 @@ import Lpl.Checker3
 import Lpl.Symmetry
 import Lpl.Anywhere
 import Lpl.Gadgets
+import Lpl.Paths
