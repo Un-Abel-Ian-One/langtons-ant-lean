@@ -110,14 +110,26 @@ are conjugate, and the readout map π sends every one of them to the identity of
 G′ records *that* the computation finished, while the direction (information in G about
 which lift the runaway chose) carries the answer.
 
-These are explicit, finite constructions. A general compiler correctness theorem (every
-proof of every size) is not proved here.
+**Towards a general compiler** (`Lpl/Symmetry.lean`, `Lpl/Anywhere.lean`). The ant's dynamics
+commutes with every rigid motion in G (`run_move`), so G is the symmetry group of the
+dynamics, and a gadget proved once works in every position and orientation. Cells the ant
+never visits do not affect it (`run_addBlack`). For every `k`, `k` periods of clean road are
+safe (`seed_straight`). Highway certificates depend only on the half-plane ahead, so they
+transfer from a model to the real grid (`cert_transfer`). Combining these:
+`switch_anywhere` proves that for **every** distance `k`, the one-bit switch moved `k` periods
+along the highway still turns it south-east forever. Only one model run is computed, and
+everything involving `k` is symbolic.
+
+The checkers above are explicit, finite constructions. A correctness theorem for the whole
+compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
+general gadget lemma.
 
 ## Trust and axioms
 
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
-`Quot.sound`), **except** those in `Lpl/ClassicHighway.lean` and in the checker files
-(`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`). These replay thousands
+`Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
+(`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`) and `Lpl/Anywhere.lean`
+(three finite facts about its single model run). These replay thousands
 to tens of thousands of ant steps, which is too slow for Lean's kernel on modest
 hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. No other file depends on them. In particular
