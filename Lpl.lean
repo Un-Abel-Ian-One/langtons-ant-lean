@@ -12,3 +12,4 @@ import Lpl.Seed
 import Lpl.Checker1
 import Lpl.Checker2
 import Lpl.Checker3
+import Lpl.Symmetry
