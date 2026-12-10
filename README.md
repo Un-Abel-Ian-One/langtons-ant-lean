@@ -147,6 +147,17 @@ cell sets, never intermediate states. As a check that they can be met, `one_bit_
 re-derives the one-bit checker from the general theorem. Beyond the standard axioms,
 `path_correct` depends only on the finite facts about the two turn gadgets' model runs.
 
+**Staircases** (`Lpl/Stair.lean`). A staircase alternates south-west and south-east legs:
+a south-west head turns left, a south-east head turns right. In the coordinates
+`aC = ⟨q, (-2,-2)⟩` and `bC = ⟨q, (2,-2)⟩`, the debris a staircase leaves behind satisfies a
+simple invariant (`OwnSW`, `OwnSE`). It is preserved by every move and keeps the debris off
+every future road. `stair_pathOK` reduces the path conditions to `StairOK`, which constrains
+only the layout's static switch cells. `stair_correct`: under `StairOK`, the ant ends on a
+highway heading **south-west after an even number of turns and south-east after an odd
+number**. Because the turn parity is the verdict, any Boolean function can be laid out as a
+decision tree of staircases, given cells for both `x = 0` and `x = 1`. `one_bit_via_stairs`
+checks the conditions on a concrete layout.
+
 The checkers above are explicit, finite constructions. A correctness theorem for the whole
 compiler (every proof of every size) is not yet proved; `switch_anywhere` is its first
 general gadget lemma.

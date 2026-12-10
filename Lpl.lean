@@ -17,3 +17,4 @@ import Lpl.Anywhere
 import Lpl.Gadgets
 import Lpl.Paths
 import Lpl.PathThm
+import Lpl.Stair
