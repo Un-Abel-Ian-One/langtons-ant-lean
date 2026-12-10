@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 Anonymous
+Required Notice: Copyright 2026 Un-Abel-Ian-One
 
 # PolyForm Noncommercial License 1.0.0
 
