@@ -6,6 +6,8 @@ computers can decide. Starting from the definition of the ant, it proves:
 * the ant's walk is an element of the group of rigid motions of the grid;
 * a highway's period maps to the identity of a quotient "readout" group G′;
 * the classic highway (from a blank grid) really is permanent;
+* **Bunimovich–Troubetzkoy**: from every finite configuration, the ant's path is unbounded
+  (`unbounded`), and so every highway really moves (`highway_moves`);
 * there is an exact, finitely checkable certificate for "the ant has settled";
 * **if** the highway conjecture is true, then no computable way of encoding programs as
   ants, with any computable readout of the highway, can decide the halting problem;
@@ -35,6 +37,14 @@ below.
   the classical undecidability of the halting problem (Turing), already formalized in
   Mathlib. What is new here is the connection to Langton's ant through the groups G and
   G′, checked in Lean from the definition of the ant upwards.
+* Several of the ideas are known informally (see [Prior work](#prior-work)). That the ant can
+  compute Boolean circuits is due to Gajardo, Moreira and Goles. That the conjecture would make
+  every question about finite configurations decidable has been remarked before. What is new
+  is the machine-checked development: as far as we know, this is the first formalization of
+  Langton's ant in any proof assistant. It includes a rigorous, finitely checkable highway
+  certificate, a verified compiler from decision trees to ant layouts (in the spirit of Myreen
+  and Carneiro's verified circuits for the Game of Life), and the readout of the answer from
+  the direction of the final highway.
 
 ## The mathematics in brief
 
@@ -88,6 +98,11 @@ from step 9977 on, the ant's bits repeat with period 104 forever (`classic_highw
 * `no_computable_readout` (the main theorem): if the conjecture holds, then for **any**
   computable encoding of programs as ants, and **any** readout computable from a
   highway certificate, the readout does not answer every halting question correctly.
+
+The idea is known informally: if the conjecture holds, any question about a finite
+configuration can be answered by running the ant until the highway appears (Gajardo, Moreira
+and Goles, Section 1.2; see [Prior work](#prior-work)). The contribution here is the formal
+version, for any computable encoding and any computable readout.
 
 The proof searches all candidate certificates. Under the conjecture the search always
 stops (completeness), and checking a candidate is computable, so the procedure would
@@ -324,6 +339,34 @@ settles can be shown to settle by a finite check, so the only statements about s
 configurations that could lack a finite witness are those saying an ant never settles. A
 counterexample to the conjecture would be one of those.
 
+## Bunimovich–Troubetzkoy: the path is unbounded
+
+`Lpl/Unbounded.lean`, standard axioms only. **`unbounded`**: from every starting state, for
+every `R`, the ant eventually leaves the square `[-R, R]²`. Equivalently, it visits infinitely
+many cells (`positions_infinite`). This is the theorem of Bunimovich and Troubetzkoy (1992),
+also known as the Cohen–Kong theorem: the only general fact proved about the ant from finite
+configurations.
+
+The proof:
+
+1. **Parity** (`par_run`). Each step turns a quarter-turn and moves one cell, so
+   `x + y + heading` (mod 2) is constant. Every visit to a given cell arrives along the same
+   axis.
+2. **If the path were bounded**, some cells would be visited infinitely often, and after some
+   time only those. Take such a cell `c` with the largest `x + y`.
+3. Eventually the ant can neither arrive at `c` from the north or east nor leave it to the north
+   or east, since those neighbours have larger `x + y`. So it always arrives moving the same
+   way (north, or always east, by parity) and leaves moving south or west. That forces the same
+   colour at `c` on every visit.
+4. But each visit flips `c`'s colour, and nothing else changes it in between. Contradiction.
+
+**`highway_moves`**: as a corollary, every highway has a nonzero displacement over four periods
+(after which it faces the same way again). So no highway is a closed loop, which earlier
+results in this project had to treat as a separate case.
+
+The model only has finitely many black cells, so the theorem is stated for finite
+configurations. The argument itself never uses finiteness.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. They concern the highway conjecture, which remains open.
@@ -390,14 +433,49 @@ element, and so on). Run it with `lake env lean Explore.lean`.
 
 ## Prior work
 
-* C. G. Langton, *Studying artificial life with cellular automata*, Physica D (1986):
+On the ant:
+
+* C. G. Langton, *Studying artificial life with cellular automata*, Physica D 22 (1986):
   introduces the ant.
 * L. A. Bunimovich and S. E. Troubetzkoy, *Recurrence properties of Lorentz lattice gas
-  cellular automata*, J. Stat. Phys. (1992): every trajectory is unbounded.
+  cellular automata*, J. Stat. Phys. (1992): every trajectory is unbounded. (The same fact is
+  often credited as the Cohen–Kong theorem.) Formalized here as `unbounded`.
 * A. Gajardo, A. Moreira and E. Goles, *Complexity of Langton's ant*, Discrete Applied
-  Mathematics (2002): computational power of the ant.
+  Mathematics 117 (2002), [arXiv:nlin/0306022](https://arxiv.org/abs/nlin/0306022): the ant
+  computes any Boolean circuit (gates in which the ant's path depends on input cells, and the
+  output is whether it passes output cells), so predicting it is P-hard. Universality is shown
+  from infinite, finitely described configurations. Our `every_function` is the same
+  phenomenon, built differently: gadgets made of highway collisions, with the answer read from
+  the direction of the final highway, and correctness proved in Lean. Their Section 1.2 also
+  remarks that if the highway conjecture holds, every problem about finite configurations is
+  decidable (run the ant until the highway appears): the informal idea behind
+  `no_computable_readout`.
+* D. Maldonado, A. Gajardo, B. Hellouin de Menibus and A. Moreira, *Nontrivial turmites are
+  Turing-universal* (2017), [arXiv:1702.05547](https://arxiv.org/abs/1702.05547): universality
+  for generalised ants, again from configurations that are not finite. As far as we know,
+  universality from finite configurations remains open.
+* A. Gajardo, V. H. Lutfalla and M. Rao, *Ants on the highway* (2024),
+  [arXiv:2409.10124](https://arxiv.org/abs/2409.10124), and V. H. Lutfalla, *Sideways on the
+  highways* (2025), [arXiv:2505.05426](https://arxiv.org/abs/2505.05426): for generalised ants,
+  some rules have many or infinitely many distinct highways, and a generalised highway
+  conjecture fails. This is why `ClassicHC` (the classic highway specifically) may be stronger
+  than the conjecture itself.
+* K. R. Etse, *How long can the escaping ant be confined?*, MFCS 2026,
+  [arXiv:2606.26677](https://arxiv.org/abs/2606.26677): bounds on how long the ant can stay in
+  a finite region.
 * The emergence of the period-104 highway after about 10,000 steps is well known from
-  simulation.
+  simulation. We did not find a published rigorous proof that it is permanent, or a published
+  sound and complete highway certificate. Researchers on generalised ants may use similar
+  arguments internally.
+
+On formal verification:
+
+* M. O. Myreen and M. Carneiro, *GOL in GOL in HOL: Verified Circuits in Conway's Game of
+  Life*, ITP 2025, [arXiv:2504.00263](https://arxiv.org/abs/2504.00263): a verified compiler
+  of circuits into the Game of Life, in HOL4. The closest precedent for the verified layout
+  compiler here, which does the same kind of thing for Langton's ant.
+* We found no earlier formalization of Langton's ant in Lean, Coq/Rocq or Isabelle. That is a
+  search result, not a guarantee; pointers to earlier work are welcome.
 * The undecidability of the halting problem used here is from Mathlib's computability
   library (`ComputablePred.halting_problem`).
 
