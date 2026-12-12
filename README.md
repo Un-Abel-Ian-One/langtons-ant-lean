@@ -11,6 +11,9 @@ computers can decide. Starting from the definition of the ant, it proves:
 * so **every** highway's cycle is a nonzero translation in the commutator subgroup [G, G], and
   every abelian readout of every highway is trivial (`cycle_abelian_trivial`); every highway's
   period is even (`period_even`);
+* the classic highway's walk through one period visits exactly half of G′: the 16 elements
+  of the image of the even motions, a subgroup whose lift back to G is the even motions
+  (`classic_visits`, `card_K'`, `comap_K'`);
 * there is an exact, finitely checkable certificate for "the ant has settled";
 * **if** the highway conjecture is true, then no computable way of encoding programs as
   ants, with any computable readout of the highway, can decide the halting problem;
@@ -69,7 +72,8 @@ quotient by the normal closure of g, with quotient map π. Then π(g) = 1, every
 homomorphism killing g factors uniquely through G′ (`readout_universal`), and on a
 highway the readout π(walk) stops changing after each period (`readout_closes`).
 g is a commutator in G, so every homomorphism from G into an *abelian* group sends it
-to the identity (`abelian_readout_trivial`).
+to the identity (`abelian_readout_trivial`). G′ has exactly 32 elements (`card_Gprime`,
+in `Lpl/ParitySubgroup.lean`).
 
 **An example: lifting the identity of G′ back to a highway** (`Lpl/Seed.lean`). A
 21-cell starting pattern that is a highway from step 0 (`seed_highway`), with cycle
@@ -392,6 +396,28 @@ This generalises `abelian_readout_trivial` from the classic highway to all highw
 any highways not yet discovered. Every abelian readout sees every highway's period as the
 identity, so abelian readouts cannot tell highways apart. Telling them apart, for example by
 direction as the checkers do, needs a non-abelian readout such as G′.
+
+## The classic highway fills the even half of G′
+
+`Lpl/ParitySubgroup.lean`, standard axioms only.
+
+* **The parity homomorphism.** `χ : G → ℤ/2`, `χ(r, (a, b)) = r + a + b (mod 2)`, is a
+  homomorphism. Each step turns by an odd amount and moves by a vector with odd coordinate
+  sum, so every walk lies in its kernel `K`, the **even motions**, a subgroup of index 2
+  (`walk_mem_K`).
+* **G′ made concrete.** The normal closure of the classic cycle is exactly the group of
+  translations by the lattice `{(a, b) | a even, a + b ≡ 0 (mod 4)}` (`N_eq_TL`). So equality
+  in G′ can be decided from a key in `ℤ/4 × ℤ/2 × ℤ/4` (`pi_eq_iff_kappa`), and G′ has exactly
+  32 elements (`card_Gprime`).
+* **The even half.** `K′ = π(K)` has exactly 16 elements (`card_K'`), and its lift back to G
+  is exactly `K` (`comap_K'`), because `N ≤ K`.
+* **`classic_visits`**: for any ant on the classic highway, the walk through one period,
+  read in G′, visits **every** element of `K′` and nothing else. The subset of G′ traced out
+  by the highway is a whole subgroup, half of G′, and its lift to G is the subgroup of even
+  motions. The 104 prefixes of the highway's word are checked by Lean's kernel.
+
+So the highway does not wander through some irregular part of G′. Parity confines every
+ant to the even half, and the classic highway covers all of that half in every period.
 
 ## Experiments (Python, in `tools/`)
 
