@@ -19,6 +19,8 @@ computers can decide. Starting from the definition of the ant, it proves:
 * an ant reaches the classic highway **if and only if** it eventually becomes a "head", the
   state every checker ends in (`isHead_iff_classic`). So the classic form of the highway
   conjecture is equivalent to "every ant eventually ends like a checker" (`classicHC_iff_heads`).
+* the highway conjecture is a Π₂ sentence of arithmetic (`highwayConjecture_pi2`): "the ant
+  settles" is Σ₁ and semi-decidable, and only "the ant never settles" can lack a finite witness.
 
 Everything is machine-checked. There is no `sorry`, and the axioms used are listed
 below.
@@ -297,6 +299,30 @@ in terms of G and the gadgets. It does not prove it. `ClassicHC` asks for the cl
 specifically. It implies the usual conjecture, which allows any highway, and the two are equal
 if the classic highway is the only one that finite configurations reach, as every simulation
 so far suggests.
+
+## The logical form of the conjecture
+
+`Lpl/Pi2.lean`, standard axioms only. The certificate check is primitive recursive
+(`prim_lcert`), and certificates are complete (`cert_complete`). So:
+
+* **"The ant settles" is Σ₁** (`hasHighway_iff_settles`). It holds exactly when some number
+  `k` passes the primitive recursive test `settles l k`, which decodes `k` as a certificate
+  `(T, P, m)` and checks it. A configuration that settles always has a finite witness that can
+  be checked.
+* **"The ant never settles" is Π₁** (`never_settles_iff`). Every `k` fails the test.
+* **Settling is semi-decidable** (`settles_re`). The set of configurations whose ant settles is
+  recursively enumerable (Mathlib's `REPred`).
+* **The conjecture is Π₂** (`highwayConjecture_pi2`). There is a primitive recursive
+  `R : ℕ → ℕ → Bool` with: the highway conjecture holds if and only if `∀ n, ∃ k, R n k`. Here
+  `n` codes a finite configuration and `k` a certificate.
+
+The conjecture is therefore exactly as hard to state as statements like "this program halts on
+every input". Π₂ statements can, in principle, be independent of the usual axioms (Goodstein's
+theorem and the Paris–Harrington theorem are classical examples for Peano arithmetic). Nothing
+here suggests that the conjecture is. The asymmetry is what matters. Every configuration that
+settles can be shown to settle by a finite check, so the only statements about single
+configurations that could lack a finite witness are those saying an ant never settles. A
+counterexample to the conjecture would be one of those.
 
 ## Experiments (Python, in `tools/`)
 
