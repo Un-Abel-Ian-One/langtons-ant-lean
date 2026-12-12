@@ -218,6 +218,25 @@ south-east verdict guarantees `F` is unsatisfiable (`ant_verdict_sound`). The re
 rejected. The layout has about two million switch cells, but nothing needs to be built or
 simulated: the theorem covers it symbolically.
 
+**A compact checker you can run** (`Lpl/CompactChecker.lean`, `tools/run_checker.py`). Only 4
+of the 2²¹ inputs are valid refutations, so the truth table can be pruned: the decision tree
+`resTree` reads the proof one bit at a time and rejects as soon as no valid refutation starts
+with the bits read so far. It has 77 branch nodes, and the compiled layout has 116 switch cells.
+`resTree_correct` checks that the pruned tree agrees with `Res.checker` on all 2²¹ inputs, and
+then `ant_checks_resolution_compact` and `ant_verdict_sound_compact` give the same verdicts as
+above, for this layout. `tools/ExportLayout.lean` exports the cells straight from the compiler,
+and `tools/run_checker.py` writes a proof into the grid and runs the ant:
+
+```sh
+python3 tools/run_checker.py                                  # refutation and wrong pivot
+python3 tools/run_checker.py --proof 000100101011010011010 --png route.png
+```
+
+The refutation is accepted (the ant is on a south-east highway, past every switch cell, by
+step 1,500,000), and the wrong pivot is rejected (south-west, by step 1,650,000). Each run takes
+a few seconds. As an independent check, the simulation agrees with the checker on 190 inputs: the
+4 valid refutations, every single-bit change of each, all zeros, all ones and 100 random inputs.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. They concern the highway conjecture, which remains open.
@@ -251,10 +270,11 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
-`Lpl/Trees.lean`, and the arithmetic check `layout3_check` in `Lpl/Spacing.lean`. The general
+`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, and the
+check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`. The general
 lemmas in those files use only the standard axioms. These replay thousands
-to tens of thousands of ant steps, which is too slow for Lean's kernel on modest
-hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
+to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
+Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. No other file depends on them. In particular
 the main undecidability theorem does not. To check any theorem yourself:
 
