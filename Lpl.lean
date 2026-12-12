@@ -34,3 +34,4 @@ import Lpl.HighwayCycle
 import Lpl.ParitySubgroup
 import Lpl.Reversible
 import Lpl.ProofIdentity
+import Lpl.ProofTypes

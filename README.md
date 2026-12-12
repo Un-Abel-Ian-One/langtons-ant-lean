@@ -13,7 +13,8 @@ computers can decide. Starting from the definition of the ant, it proves:
   period is even (`period_even`);
 * the ant can be run backwards (`stepEquiv`), so the grid a proof settles into is a lossless
   identity for the proof: different proofs always settle into different grids
-  (`proof_identity_injective`);
+  (`proof_identity_injective`); coarser than that, the route the ant takes is a proof type that
+  determines the verdict (`route_determines_verdict`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -452,6 +453,27 @@ period, and the ant's absolute frame stays in whichever half its starting parity
 * **`proof_identity_injective`**: together, different proofs always end in different grids,
   whatever the stopping rule. The settled grid is a lossless identity for the proof. It is not
   a compression or a hash: it carries all the information of the proof, rearranged by the ant.
+
+## Proof types: the route the ant takes
+
+`Lpl/ProofTypes.lean`, standard axioms only. In every compiled layout the ant follows a
+staircase. The **route** of an input is that staircase: the distances between the ant's turns
+and the switch cells it turns at. It is a natural **proof type**.
+
+* **`route_determines_verdict`**: for **every** compiled layout, inputs with the same route get
+  the same verdict, because the verdict is the parity of the number of turns
+  (`eval_eq_route`, `verdict_factors`).
+* This gives a hierarchy of ways to tell proofs apart, from finest to coarsest:
+  identity (every proof distinct, `proof_identity_injective`) → route (proof type) → verdict.
+* For the compact resolution checker both steps are strict, by examples checked by the kernel:
+  two different proofs that go wrong at the same place share a route
+  (`route_coarser_than_identity`), and two rejected proofs that go wrong at different places
+  have different routes (`verdict_coarser_than_route`).
+
+In the resolution checker the route records where a proof first goes wrong, or, for a valid
+proof, which of the 4 refutations it is. A computation (not yet a theorem) finds 78 route
+classes among the 2²¹ inputs: 4 accepted and 74 rejected (18 failing in the first resolution
+step, 28 in the second, 28 in the third).
 
 ## Experiments (Python, in `tools/`)
 
