@@ -12,8 +12,10 @@ computers can decide. Starting from the definition of the ant, it proves:
 * yet the ant can **check**: every Boolean function (for example a proof checker of a fixed
   size) is computed by an explicit ant layout, with the answer read off the direction of the
   final highway (`ant_computes`, `every_function`).
-* so no linear (𝔽₂) function of the starting grid predicts the highway's direction
-  (`no_linear_readout`), a barrier for any proof of the highway conjecture.
+* so no additive readout of the starting grid with values in a finite abelian group (cell
+  counts mod m, weighted sums, 𝔽₂-linear maps, …) predicts the highway's direction
+  (`no_linear_readout`, `no_finite_abelian_readout`), a barrier for any proof of the highway
+  conjecture.
 * an ant reaches the classic highway **if and only if** it eventually becomes a "head", the
   state every checker ends in (`isHead_iff_classic`). So the classic form of the highway
   conjecture is equivalent to "every ant eventually ends like a checker" (`classicHC_iff_heads`).
@@ -251,6 +253,20 @@ highway runs south-east exactly when `ψ(grid) + k = 1`. The proof uses the four
 two-input AND layout: they add up to zero (`andGrid_sum`, checked by the kernel), so any linear
 `ψ` sums to `0` over them, but their verdicts (AND) sum to `1`. The same applies to any readout
 through an abelian group followed by a homomorphism to 𝔽₂.
+
+**Every finite abelian group** (`Lpl/Barrier2.lean`). More generally, let `A` be any finite
+abelian group, `ψ` any map from grids to `A` that adds up over disjoint sets of cells (so `ψ`
+of a grid is a sum of weights in `A`, one per black cell), and `P` any property of elements of
+`A`. **`no_finite_abelian_readout`**: it is false that every grid whose ant ends on a
+period-104 highway runs south-east exactly when `P(ψ(grid))`. This rules out the number of
+black cells mod `m`, weighted counts, coordinate sums mod `m`, and so on, together with any
+rule for turning the value into a verdict. The proof uses the ant's OR of `n = |A|` bits. The
+compiler lays it out as one switch cell per bit, at distinct positions away from the seed
+(`orComb_cells`, `orGrid`). By pigeonhole, two of the `n + 1` grids "first `k` bits on" have the
+same value, so some block of bits adds `0` to `ψ`. The input with exactly that block on then
+has the same value as the all-zero input, but OR separates them. `no_linear_readout'`
+recovers the 𝔽₂ theorem as a special case. Finiteness cannot be dropped: grids embed additively
+into the free abelian group on the cells, and any verdict is a property of that embedding.
 
 This is the input-side counterpart of `abelian_readout_trivial`, which says that abelian
 quotients of `G` cannot see a highway's cycle. Because the ant computes every Boolean function,
