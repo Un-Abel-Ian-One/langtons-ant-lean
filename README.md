@@ -11,6 +11,9 @@ computers can decide. Starting from the definition of the ant, it proves:
 * so **every** highway's cycle is a nonzero translation in the commutator subgroup [G, G], and
   every abelian readout of every highway is trivial (`cycle_abelian_trivial`); every highway's
   period is even (`period_even`);
+* the ant can be run backwards (`stepEquiv`), so the grid a proof settles into is a lossless
+  identity for the proof: different proofs always settle into different grids
+  (`proof_identity_injective`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -416,8 +419,39 @@ direction as the checkers do, needs a non-abelian readout such as G′.
   by the highway is a whole subgroup, half of G′, and its lift to G is the subgroup of even
   motions. The 104 prefixes of the highway's word are checked by Lean's kernel.
 
-So the highway does not wander through some irregular part of G′. Parity confines every
-ant to the even half, and the classic highway covers all of that half in every period.
+* **The odd half.** The other 16 elements of G′ are exactly the images of the odd motions
+  (`odd_half`, `card_odd_half`). They form a coset, not a subgroup, since the identity is even
+  (`one_not_odd`). No walk ever reaches them; a bare quarter-turn and a unit sideways shift are
+  examples of odd motions (`quarter_turn_odd`, `unit_shift_odd`).
+* **Absolute frames.** Measured from the origin facing north, the ant's frame is its starting
+  frame times its walk (`frameMotion_run`), so it stays in the half it started in for ever
+  (`frame_half`). `χ` of the frame is exactly the parity invariant `x + y + heading` from the
+  Bunimovich–Troubetzkoy proof (`chiAdd_frame`). The seed starts at the origin facing west, an
+  odd frame, so its ant lives in the odd half for ever (`seed_frames_odd`), while its walk,
+  measured from its own start, stays in the even half.
+
+So the highway does not wander through some irregular part of G′. Parity splits G′ into two
+halves of 16. Every walk stays in the even half, the classic highway covers all of it in every
+period, and the ant's absolute frame stays in whichever half its starting parity picks.
+
+## The ant loses no information: a lossless identity for proofs
+
+`Lpl/Reversible.lean` and `Lpl/ProofIdentity.lean`, standard axioms only.
+
+* **The ant can be run backwards** (`unstep`, `unstep_step`, `step_unstep`). From the state
+  after a step, the previous state is recovered exactly: the ant came from the cell behind it,
+  that cell's old colour is its current colour flipped, and the old heading follows from that
+  colour. So each step is a bijection of states (`stepEquiv`), running for `n` steps is
+  one-to-one (`run_injective`), and `n` steps back undo `n` steps forward (`unrun_run`).
+* **Stopping when you like loses nothing** (`settled_injective`). For any rule choosing when to
+  stop, such as "when the highway starts", the stopping time together with the grid at that
+  time determines the starting grid.
+* **Different proofs give different grids** (`proofGrid_injective`). In the compact resolution
+  checker, each of the 21 bits owns a switch cell that no other bit shares and that is not in
+  the seed (`own_cells`, checked by the kernel).
+* **`proof_identity_injective`**: together, different proofs always end in different grids,
+  whatever the stopping rule. The settled grid is a lossless identity for the proof. It is not
+  a compression or a hash: it carries all the information of the proof, rearranged by the ant.
 
 ## Experiments (Python, in `tools/`)
 

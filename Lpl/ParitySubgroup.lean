@@ -19,6 +19,13 @@ import Mathlib.Tactic.Abel
 * **`classic_visits`**: on the classic highway, the walk through one period visits **every**
   element of `K′` and nothing else. The subset of G′ that the highway traces out is a whole
   subgroup of index 2, and its lift to G is the subgroup of even motions.
+* **The odd half** (`odd_half`, `card_odd_half`): the other 16 elements of G′ are exactly the
+  images of the odd motions. It is a coset, not a subgroup (`one_not_odd`), and no walk ever
+  reaches it (`quarter_turn_odd`, `unit_shift_odd` are examples).
+* **Absolute frames** (`frame_half`): measured from the origin facing north, the ant's frame
+  stays in the half it started in for ever; `χ` of the frame is the parity invariant `par`
+  (`chiAdd_frame`). The seed starts facing west, an odd frame, so its ant lives in the odd half
+  (`seed_frames_odd`).
 
 Standard axioms only.
 -/
@@ -261,5 +268,67 @@ theorem classic_visits (s : State) (T : ℕ) (hw : bits (run T s) 104 = bits see
     change π (wordMotion (bits (run T s) i)) = π m
     rw [show bits (run T s) i = classicWord.take i from hpre ⟨i, List.mem_range.1 hi⟩]
     exact (pi_eq_iff_kappa _ _).2 hk
+
+/-! ## The odd half -/
+
+/-- A point of G′ is in `K′` exactly when its representatives are even motions. -/
+theorem pi_mem_K'_iff (m : Motion) : π m ∈ K' ↔ m ∈ K := by
+  rw [← Subgroup.mem_comap, comap_K']
+
+/-- **The other half of G′ is the image of the odd motions.** -/
+theorem odd_half : π '' {m | m ∉ K} = (K' : Set G')ᶜ := by
+  ext x
+  constructor
+  · rintro ⟨m, hm, rfl⟩
+    exact fun h => hm ((pi_mem_K'_iff m).1 h)
+  · intro hx
+    refine ⟨Quotient.out x, fun h => hx ?_, pi_out x⟩
+    rw [← pi_out x]; exact (pi_mem_K'_iff _).2 h
+
+instance : Finite G' := Nat.finite_of_card_ne_zero (by rw [card_Gprime]; decide)
+
+/-- **The odd half also has 16 elements.** -/
+theorem card_odd_half : ((K' : Set G')ᶜ).ncard = 16 := by
+  rw [Set.ncard_compl, card_Gprime, card_K']
+
+/-- The odd half is not a subgroup: it does not contain the identity. -/
+theorem one_not_odd : (1 : G') ∉ (K' : Set G')ᶜ := fun h => h K'.one_mem
+
+/-- Two motions a walk can never produce: a bare quarter-turn, and a unit sideways shift. -/
+theorem quarter_turn_odd : (⟨1, 0⟩ : Motion) ∉ K := by rw [mem_K_iff]; decide
+theorem unit_shift_odd : (⟨0, (1, 0)⟩ : Motion) ∉ K := by rw [mem_K_iff]; decide
+
+/-! ## Absolute frames -/
+
+/-- The ant's absolute frame as a motion: from the origin facing north to where it is now. -/
+def frameMotion (s : State) : Motion := ⟨s.heading, s.pos⟩
+
+/-- `χ` of the absolute frame is the parity invariant `x + y + heading` of
+`Lpl/Unbounded.lean`. -/
+theorem chiAdd_frame (s : State) : chiAdd (frameMotion s) = par s := by
+  simp only [chiAdd, frameMotion, par]; rw [add_comm]; rfl
+
+/-- After `n` steps, the absolute frame is the starting frame times the walk. -/
+theorem frameMotion_run (s : State) (n : ℕ) :
+    frameMotion (run n s) = frameMotion s * walk s n := by
+  have h := frame_run n s
+  simp only [State.frame, act, Prod.mk.injEq] at h
+  exact Motion.ext h.2 h.1
+
+/-- **The ant's absolute frame stays in the half it started in, forever.** -/
+theorem frame_half (s : State) (n : ℕ) :
+    frameMotion (run n s) ∈ K ↔ frameMotion s ∈ K := by
+  rw [frameMotion_run]
+  exact ⟨fun h => by simpa using mul_mem h (inv_mem (walk_mem_K s n)),
+    fun h => mul_mem h (walk_mem_K s n)⟩
+
+/-- The seed starts at the origin facing west: an odd frame. -/
+theorem seed_frame_odd : frameMotion seed ∉ K := by
+  rw [mem_K_iff, show frameMotion seed = ⟨3, (0, 0)⟩ from rfl]; decide
+
+/-- **So the seed's ant lives in the odd half of G′ for ever**, while its walk (measured from
+its own start) stays in the even half. -/
+theorem seed_frames_odd (n : ℕ) : π (frameMotion (run n seed)) ∉ K' := by
+  rw [pi_mem_K'_iff, frame_half]; exact seed_frame_odd
 
 end Ant
