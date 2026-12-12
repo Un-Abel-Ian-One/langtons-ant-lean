@@ -362,8 +362,13 @@ check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`. The ge
 lemmas in those files use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
-check appears by name in `#print axioms`. No other file depends on them. In particular
-the main undecidability theorem does not. To check any theorem yourself:
+check appears by name in `#print axioms`. Theorems built on the gadget facts inherit them: the
+checker theorems (`ant_computes`, `every_function`, `ant_checks_resolution` and the compact
+version) and the barrier theorems (`no_linear_readout`, `no_finite_abelian_readout`). The rest
+use only the standard axioms, in particular the main undecidability theorem
+(`no_computable_readout`), the geometric layout proof (`compileL_check`), the head iff
+(`isHead_iff_classic`) and the Π₂ form (`highwayConjecture_pi2`). To check any theorem
+yourself:
 
 ```lean
 import Lpl
