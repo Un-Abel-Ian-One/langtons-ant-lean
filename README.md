@@ -12,6 +12,8 @@ computers can decide. Starting from the definition of the ant, it proves:
 * yet the ant can **check**: every Boolean function (for example a proof checker of a fixed
   size) is computed by an explicit ant layout, with the answer read off the direction of the
   final highway (`ant_computes`, `every_function`).
+* so no linear (𝔽₂) function of the starting grid predicts the highway's direction
+  (`no_linear_readout`), a barrier for any proof of the highway conjecture.
 
 Everything is machine-checked. There is no `sorry`, and the axioms used are listed
 below.
@@ -236,6 +238,22 @@ The refutation is accepted (the ant is on a south-east highway, past every switc
 step 1,500,000), and the wrong pivot is rejected (south-west, by step 1,650,000). Each run takes
 a few seconds. As an independent check, the simulation agrees with the checker on 190 inputs: the
 4 valid refutations, every single-bit change of each, all zeros, all ones and 100 random inputs.
+
+## A barrier for the highway conjecture
+
+`Lpl/Barrier.lean`. Colours live in 𝔽₂, so finite grids form a vector space over 𝔽₂, added by
+symmetric difference. **`no_linear_readout`**: there is no map `ψ` from grids to 𝔽₂, linear for
+symmetric difference, and no constant `k`, such that every grid whose ant ends on a period-104
+highway runs south-east exactly when `ψ(grid) + k = 1`. The proof uses the four grids of the
+two-input AND layout: they add up to zero (`andGrid_sum`, checked by the kernel), so any linear
+`ψ` sums to `0` over them, but their verdicts (AND) sum to `1`. The same applies to any readout
+through an abelian group followed by a homomorphism to 𝔽₂.
+
+This is the input-side counterpart of `abelian_readout_trivial`, which says that abelian
+quotients of `G` cannot see a highway's cycle. Because the ant computes every Boolean function,
+a proof of the conjecture cannot follow the highway's direction through a counting or parity
+invariant of the starting grid. It must allow the direction to depend on the grid in
+arbitrarily complicated ways.
 
 ## Experiments (Python, in `tools/`)
 

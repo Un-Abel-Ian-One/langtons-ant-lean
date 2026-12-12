@@ -25,3 +25,4 @@ import Lpl.SpacingProof2
 import Lpl.EveryFunction
 import Lpl.ResolutionChecker
 import Lpl.CompactChecker
+import Lpl.Barrier
