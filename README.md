@@ -14,6 +14,9 @@ computers can decide. Starting from the definition of the ant, it proves:
   final highway (`ant_computes`, `every_function`).
 * so no linear (𝔽₂) function of the starting grid predicts the highway's direction
   (`no_linear_readout`), a barrier for any proof of the highway conjecture.
+* an ant reaches the classic highway **if and only if** it eventually becomes a "head", the
+  state every checker ends in (`isHead_iff_classic`). So the classic form of the highway
+  conjecture is equivalent to "every ant eventually ends like a checker" (`classicHC_iff_heads`).
 
 Everything is machine-checked. There is no `sorry`, and the axioms used are listed
 below.
@@ -254,6 +257,30 @@ quotients of `G` cannot see a highway's cycle. Because the ant computes every Bo
 a proof of the conjecture cannot follow the highway's direction through a counting or parity
 invariant of the starting grid. It must allow the direction to depend on the grid in
 arbitrarily complicated ways.
+
+## The conjecture restated: every ant becomes a head
+
+`Lpl/HeadIff.lean`, standard axioms only. A **head** at `g ∈ G` (`IsHead g s`) is a state
+that, on the half-plane ahead of the ant, looks exactly like the seed moved by `g`. Every
+checker above ends in one, and its verdict is the direction `g` points. `IsHead.highway`
+already said that a head stays on the classic highway forever. **`isHead_iff_classic`** proves
+the converse: an ant ends on a period-104 highway with the seed's word (the classic highway
+that appears from a blank grid) **if and only if** at some step it is a head at some `g`.
+
+The proof of the hard direction places a copy of the seed, moved by `g`, at the ant's position
+and heading. The two are highways with the same word, so they read the same bits forever
+(`readBit_eq_of_word`), walk side by side, and flip the same cells. So the difference between
+their grids never changes (`twin_run`, the conserved difference from `Lpl/Completeness.lean`).
+After enough periods, every cell that was black at the start is behind both ants. There the
+difference is zero, so on the half-plane ahead the ant's grid equals the moved seed's grid.
+
+**`classicHC_iff_heads`**: the classic highway conjecture (`ClassicHC`: every finite
+configuration ends on the classic highway) holds **if and only if** every finite configuration
+eventually becomes a head, that is, ends the way the checkers end. This restates the conjecture
+in terms of G and the gadgets. It does not prove it. `ClassicHC` asks for the classic highway
+specifically. It implies the usual conjecture, which allows any highway, and the two are equal
+if the classic highway is the only one that finite configurations reach, as every simulation
+so far suggests.
 
 ## Experiments (Python, in `tools/`)
 

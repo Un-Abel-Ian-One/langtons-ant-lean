@@ -26,3 +26,4 @@ import Lpl.EveryFunction
 import Lpl.ResolutionChecker
 import Lpl.CompactChecker
 import Lpl.Barrier
+import Lpl.HeadIff
