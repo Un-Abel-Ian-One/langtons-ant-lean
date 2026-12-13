@@ -24,7 +24,9 @@ computers can decide. Starting from the definition of the ant, it proves:
   canonical checker for each reading order, and the resolution checker is already collapsed, so
   78 is the canonical count for reading its bits in order (`collapse_canonical`,
   `resolution_canonical`); and collapsing each piece of a path to its G′ factor, one of 8
-  symbols, keeps the verdict (`verdict_of_collapse2`);
+  symbols, keeps the verdict (`verdict_of_collapse2`); the shortest resolution refutation of
+  the example formula has 3 steps, so every proof the checker accepts is a shortest one
+  (`shortest_refutation`, `accepted_are_shortest`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -610,6 +612,24 @@ component of a checker for instance, and replace each piece by its G′ factor (
 This is the coarsest collapse that keeps the answer: each component of a checker becomes one of
 8 symbols (entry direction, turns mod 4), and the verdict is read off their product. Everything
 about where the turns happen, which is what tells proof types apart, is discarded.
+
+## The shortest refutation of the example formula
+
+`Lpl/ShortestProof.lean`, standard axioms only. The collapses above optimize the **checker**,
+not the proof being checked. Whether a proof is itself optimal is a separate question. For the
+example formula `F = (x ∨ y) ∧ (x ∨ ¬y) ∧ (¬x ∨ y) ∧ (¬x ∨ ¬y)` it is settled here:
+
+* **`three_steps_suffice`**: resolving on `y` twice and then on `x` refutes `F` in 3 steps.
+* **`no_short_refutation`**: no list of fewer than 3 resolution steps is accepted, whatever
+  indices and pivots it uses. Indices range over all natural numbers; a step pointing past the
+  end of the clause list makes the run invalid (`run_cons_some`), and the finitely many
+  remaining cases are checked by the kernel.
+* **`shortest_refutation`**: so the shortest refutation of `F` has exactly 3 steps, and
+  **`accepted_are_shortest`**: every proof the 21-bit checker accepts is a shortest one.
+
+In general, finding a shortest resolution refutation is computationally hard, so there is no
+efficient way to reduce an arbitrary proof to a shortest one. For a fixed small formula, as
+here, checking every shorter candidate settles it.
 
 ## Experiments (Python, in `tools/`)
 
