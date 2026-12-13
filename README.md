@@ -805,6 +805,30 @@ unchanged.
   `(A ∧ (A → B)) → B` included, are provable once translated; **`excluded_middle`**: `⊢ A ∨ ¬A`
   for every formula `A`.
 
+## Strong completeness: derivable = follows, for any assumptions
+
+`Lpl/StrongCompleteness.lean` and `Lpl/Compactness.lean`, standard axioms only. `Entails Γ f`
+(`Γ ⊨ f`): every assignment that makes all of `Γ` true makes `f` true. Completeness is the case
+of no assumptions; here `Γ` is any set of formulas, finite or infinite.
+
+* **`strong_soundness`**: `Γ ⊢ f` implies `Γ ⊨ f`.
+* **Finitely many assumptions** (`derives_iff_entails_finite`). Fold the assumptions into one
+  formula `g₁ → (g₂ → … → f)`. If `f` follows from them, this formula is a tautology, so it is
+  provable by completeness, and modus ponens with each `gᵢ` recovers `f`.
+* **The compactness theorem** (`compactness_sat`): if every finite part of `Γ` can be made true,
+  one assignment makes all of `Γ` true. The proof is topological. Assignments are the points of
+  the Cantor space `ℕ → Bool`, which is compact by Tychonoff's theorem; a formula reads only
+  finitely many variables, so the assignments making it true form a closed set
+  (`Form.continuous_eval`); and closed sets in a compact space with the finite intersection
+  property have a common point. **`compactness`**: so what follows from `Γ` follows from
+  finitely many formulas of `Γ`.
+* **`derives_iff_entails`**: together, for **every** set of assumptions `Γ` and every formula
+  `f`, translated: `Γ ⊢ f ↔ Γ ⊨ f`. **`derives_iff_entails_impNeg`**: for formulas built from `→`
+  and `¬`, as they stand.
+
+This is the strongest form of completeness for propositional logic: the derivations of the
+three-axiom Hilbert system capture exactly the semantic consequences of any set of assumptions.
+
 ## Shortest proofs: search and certificates
 
 `tools/proof_search.py` and `Lpl/ProofSearch.lean`, standard axioms only.

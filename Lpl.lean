@@ -49,4 +49,6 @@ import Lpl.Deduction
 import Lpl.HilbertLemmas
 import Lpl.Kalmar
 import Lpl.Translate
+import Lpl.StrongCompleteness
+import Lpl.Compactness
 import Lpl.ProofSearch
