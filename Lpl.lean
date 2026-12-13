@@ -51,4 +51,5 @@ import Lpl.Kalmar
 import Lpl.Translate
 import Lpl.StrongCompleteness
 import Lpl.Compactness
+import Lpl.Independence
 import Lpl.ProofSearch

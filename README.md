@@ -829,6 +829,31 @@ of no assumptions; here `Γ` is any set of formulas, finite or infinite.
 This is the strongest form of completeness for propositional logic: the derivations of the
 three-axiom Hilbert system capture exactly the semantic consequences of any set of assumptions.
 
+## Independence: none of the three axioms can be dropped
+
+`Lpl/Independence.lean`, standard axioms only. `ProvableWithout k f`: `f` can be proved from
+instances of the two schemas other than `k`. **`K_independent`**, **`S_independent`**,
+**`CP_independent`**: each schema is not provable without itself, though it is provable in the
+full system (`schema_provable`).
+
+The method replaces truth tables by other tables (E. Mendelson, *Introduction to Mathematical
+Logic*, §1.4). A `TruthTable` has a set of values, tables for `→` and `¬`, and some values
+marked **designated**, the analogue of "true". **`TruthTable.designated`**: if two schemas are
+designated under every assignment and modus ponens keeps designated values designated, then
+everything provable from those two is designated. So a table under which the third schema
+takes an undesignated value shows that it is independent.
+
+* **CP**: ordinary truth values, but `¬x` is always false. K and S do not mention `¬`, so they
+  remain tautologies, while CP becomes `A → B`, false when `A` is true and `B` is false.
+* **K** and **S**: three values `0, 1, 2`, with `0` designated (`tableK`, `tableS`; the tables
+  are in the file). K fails at `A = 2, B = 0`, and S at `A = 2, B = 0, C = 2`.
+* **`two_values_not_enough_K`**, **`two_values_not_enough_S`**: three values are the fewest
+  possible. Under any two-valued table in which the other two schemas are designated and modus
+  ponens keeps designated values designated, K (respectively S) is designated as well. All 256
+  two-valued tables are checked by the kernel.
+
+The tables were found by a computer search over all tables with two and three values.
+
 ## Shortest proofs: search and certificates
 
 `tools/proof_search.py` and `Lpl/ProofSearch.lean`, standard axioms only.
