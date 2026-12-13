@@ -32,6 +32,8 @@ computers can decide. Starting from the definition of the ant, it proves:
   system, which is sound, and its first lemma `A → A` has a kernel-checked derivation
   (`soundness`, `idDeriv_checks`, `provable_id`); and the ant checks derivations of `A → A`,
   where collapsing the checker leaves a single proof (`ant_checks_derivations`, `skel_collapse`);
+  the deduction theorem holds, and yields new lemmas such as hypothetical syllogism and double
+  negation (`deduction`, `hyp_syllogism`, `dn_elim`, `dn_intro`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -718,6 +720,25 @@ the classic derivation. That gives 15 bits, 32,768 candidate derivations.
 * **`id_route`**: the classic derivation consults 3 true facts and takes 3 turns, while the
   statement `A → A` has the fingerprint `[1, 3]`. The proof and the statement are different
   objects to the ant.
+
+## The deduction theorem, and new lemmas
+
+`Lpl/Deduction.lean`, standard axioms only.
+
+* **`Derives Γ f`**: `f` can be derived from the assumptions `Γ`, using instances of K, S and CP
+  and modus ponens. With no assumptions it is provability (`derives_empty_iff`); more
+  assumptions never hurt (`Derives.weaken`).
+* **`deduction`**: if `Q` can be derived from `Γ` together with `P`, then `P → Q` can be derived
+  from `Γ` alone, and conversely (`deduction_iff`). The proof is the classic induction over
+  derivations: an axiom or assumption `Q` gives `P → Q` by K, the assumption `P` itself gives
+  `P → P` (`provable_id`), and modus ponens is carried through by S.
+* New lemmas, for all formulas `A`, `B`, `C`, each found by reasoning from assumptions and then
+  discharging them with the deduction theorem:
+  * **`hyp_syllogism`**: `⊢ (A → B) → ((B → C) → (A → C))`;
+  * **`dn_elim`**: `⊢ ¬¬A → A`, from K and two instances of CP;
+  * **`dn_intro`**: `⊢ A → ¬¬A`, from `dn_elim` and CP.
+
+  By soundness each is a tautology (`new_lemmas_tautologies`).
 
 ## Experiments (Python, in `tools/`)
 

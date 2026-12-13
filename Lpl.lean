@@ -45,3 +45,4 @@ import Lpl.ShortestProof
 import Lpl.Axioms
 import Lpl.Hilbert
 import Lpl.DerivChecker
+import Lpl.Deduction
