@@ -26,7 +26,9 @@ computers can decide. Starting from the definition of the ant, it proves:
   `resolution_canonical`); and collapsing each piece of a path to its G′ factor, one of 8
   symbols, keeps the verdict (`verdict_of_collapse2`); the shortest resolution refutation of
   the example formula has 3 steps, so every proof the checker accepts is a shortest one
-  (`shortest_refutation`, `accepted_are_shortest`);
+  (`shortest_refutation`, `accepted_are_shortest`); every logical axiom collapses to the same
+  trivial checker, but compiled from its syntax each has its own route fingerprint
+  (`tautology_iff_memCollapse`, `axiom_profiles`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -630,6 +632,38 @@ example formula `F = (x ∨ y) ∧ (x ∨ ¬y) ∧ (¬x ∨ y) ∧ (¬x ∨ ¬y)
 In general, finding a shortest resolution refutation is computationally hard, so there is no
 efficient way to reduce an arbitrary proof to a shortest one. For a fixed small formula, as
 here, checking every shorter candidate settles it.
+
+## What axioms look like to the ant
+
+`Lpl/Axioms.lean`, standard axioms only. Propositional formulas (variables, ¬, ∧, ∨, →) are
+compiled into checkers **following their syntax**, by short-circuit evaluation: read the
+formula left to right and stop as soon as the answer is known (`Form.toTree`, proved correct by
+`checker_eval`).
+
+* **`tautology_iff_memCollapse`**: a formula is a tautology exactly when its checker collapses to
+  the single leaf "true". (`memCollapse` is collapse with memory: along each branch it remembers
+  the answers already read, so a variable read twice, as in `A → (B → A)`, is resolved.) So
+  semantically **every axiom looks the same**: the trivial checker that always says yes.
+* What tells axioms apart is **how** they are true. Each assignment sends the ant along a route
+  that records which facts the formula consulted, and its number of turns is the number of true
+  facts consulted, plus a correction. **`axiom_profiles`** gives the turn counts of each
+  formula's distinct routes, and **`profiles_distinct`** shows they are all different, though all
+  six are tautologies (`axioms_are_tautologies`):
+
+| formula | routes | turns on each route |
+|---|---|---|
+| K: `A → (B → A)` | 3 | 1, 1, 3 |
+| S: `(A → (B → C)) → ((A → B) → (A → C))` | 4 | 1, 3, 3, 7 |
+| DN: `¬¬A → A` | 2 | 1, 3 |
+| EM: `A ∨ ¬A` | 2 | 1, 1 |
+| CP: `(¬B → ¬A) → (A → B)` | 4 | 1, 1, 1, 3 |
+| MP: `(A ∧ (A → B)) → B` | 3 | 1, 3, 5 |
+
+Excluded middle is the flattest: both its routes consult a single true fact. S is the deepest:
+when `A`, `B` and `C` are all true it consults 7 true facts before it is settled. K's 1-turn
+routes are its vacuous truths: when `A` is false the ant never reads `B`. The fingerprint
+belongs to the formula **as written**, with its evaluation order; a logically equivalent formula
+can have a different one.
 
 ## Experiments (Python, in `tools/`)
 

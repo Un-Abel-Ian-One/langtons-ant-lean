@@ -42,3 +42,4 @@ import Lpl.Composition
 import Lpl.Collapse
 import Lpl.Collapse2
 import Lpl.ShortestProof
+import Lpl.Axioms
