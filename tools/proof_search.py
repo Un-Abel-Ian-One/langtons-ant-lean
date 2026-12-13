@@ -19,7 +19,14 @@ Usage:
     python3 tools/proof_search.py dn_elim       # ¬¬A → A, menu from the deduction theorem
     python3 tools/proof_search.py dn_intro      # A → ¬¬A
     python3 tools/proof_search.py syllogism     # (A → B) → ((B → C) → (A → C))
+    python3 tools/proof_search.py neg_imp_any   # ¬A → (A → B); also contrapose, imp_neg_imp,
+                                                # imp_cases (Lpl/HilbertLemmas.lean)
+    python3 tools/proof_search.py contrapose_c  # composed menus: from the optimised proofs of the
+                                                # lemmas used; also imp_neg_imp_c, imp_cases_c
     add --lean to print the proof as a Lean derivation for checkDeriv (Lpl/Hilbert.lean)
+
+Optimality certificates: --sparse-lean / --sparse-dir write a sparse certificate
+(Lpl/SparseCert.lean); --dagcert-lean / --dagcert-dir a graph certificate (Lpl/DagCert.lean).
 """
 
 import argparse
@@ -158,8 +165,9 @@ def deduce(P, d):
             m = add(I(I(P, I(P, P)), I(P, P)), ('mp', k1, s))
             k2 = ax('K', P, P)
             idx[n] = add(I(P, P), ('mp', k2, m))
-        elif j[0] in ('ax', 'hyp'):
-            l = ax(*j[1:]) if j[0] == 'ax' else add(L, ('hyp',))
+        elif j[0] in ('ax', 'hyp', 'lemma'):
+            # an axiom, another hypothesis, or a closed lemma (kept as one line, see `expand`)
+            l = ax(*j[1:]) if j[0] == 'ax' else add(L, j)
             k = ax('K', L, P)
             idx[n] = add(I(P, L), ('mp', l, k))
         else:
@@ -182,6 +190,196 @@ def dn_elim_with_hyp(X):
             (I(I(N(X), N(N(N(X)))), I(P, X)), ('ax', 'CP', P, X, A)),
             (I(P, X), ('mp', 4, 5)),
             (X, ('mp', 0, 6))]
+
+
+class Deriv:
+    """A derivation built line by line; each method returns the index of the line it adds."""
+
+    def __init__(self):
+        self.lines = []
+
+    def add(self, f, j):
+        self.lines.append((f, j))
+        return len(self.lines) - 1
+
+    def hyp(self, f):
+        return self.add(f, ('hyp',))
+
+    def ax(self, k, a, b, c=A):
+        return self.add(instance(k, a, b, c), ('ax', k, a, b, c))
+
+    def mp(self, i, j):
+        """Modus ponens: line i is P, line j is P → Q."""
+        f = self.lines[j][0]
+        assert f[0] == 'imp' and f[1] == self.lines[i][0], 'modus ponens does not fit'
+        return self.add(f[2], ('mp', i, j))
+
+    def lemma(self, proof):
+        """Use a closed derivation as ONE line, its conclusion: the deduction theorem then lifts
+        it with one K step instead of wrapping each of its lines. `expand` splices it in."""
+        return self.add(proof[-1][0], ('lemma', proof))
+
+    def use(self, proof):
+        """Append a derivation (of a lemma, say), shifting its line numbers."""
+        off = len(self.lines)
+        for f, j in proof:
+            self.lines.append((f, ('mp', j[1] + off, j[2] + off) if j[0] == 'mp' else j))
+        return len(self.lines) - 1
+
+
+def id_proof(X):
+    """⊢ X → X, the classic five lines."""
+    d = Deriv()
+    s = d.ax('S', X, I(X, X), X)
+    k1 = d.ax('K', X, I(X, X))
+    m = d.mp(k1, s)
+    k2 = d.ax('K', X, X)
+    d.mp(k2, m)
+    return d.lines
+
+
+def dn_intro_proof(X):
+    """⊢ X → ¬¬X: dn_elim for ¬X by the deduction theorem, then CP."""
+    d = Deriv()
+    e = d.use(deduce(N(N(N(X))), dn_elim_with_hyp(N(X))))
+    d.mp(e, d.ax('CP', X, N(N(X))))
+    return d.lines
+
+
+def dn_elim_proof(X):
+    """⊢ ¬¬X → X, by the deduction theorem."""
+    return deduce(N(N(X)), dn_elim_with_hyp(X))
+
+
+def neg_imp_any_proof(X, Y):
+    """⊢ ¬X → (X → Y): assuming ¬X and X, K gives ¬Y → ¬X, CP gives X → Y, then Y."""
+    d = Deriv()
+    nx = d.hyp(N(X))
+    m1 = d.mp(nx, d.ax('K', N(X), N(Y)))
+    m2 = d.mp(m1, d.ax('CP', X, Y))
+    d.mp(d.hyp(X), m2)
+    return deduce(N(X), deduce(X, d.lines))
+
+
+def contrapose_proof(X, Y):
+    """⊢ (X → Y) → (¬Y → ¬X): assuming X → Y, the chain ¬¬X → X → Y → ¬¬Y, then CP."""
+    d = Deriv()
+    x = d.use(dn_elim_with_hyp(X))                  # hypothesis ¬¬X, then X
+    y = d.mp(x, d.hyp(I(X, Y)))
+    d.mp(y, d.use(dn_intro_proof(Y)))               # ¬¬Y
+    e = Deriv()
+    nn = e.use(deduce(N(N(X)), d.lines))           # ¬¬X → ¬¬Y, from the hypothesis X → Y
+    e.mp(nn, e.ax('CP', N(Y), N(X)))
+    return deduce(I(X, Y), e.lines)
+
+
+def imp_neg_imp_proof(X, Y):
+    """⊢ X → (¬Y → ¬(X → Y)): assuming X, (X → Y) → Y, then contraposition."""
+    d = Deriv()
+    d.mp(d.hyp(X), d.hyp(I(X, Y)))
+    e = Deriv()
+    h = e.use(deduce(I(X, Y), d.lines))            # (X → Y) → Y, from the hypothesis X
+    e.mp(h, e.use(contrapose_proof(I(X, Y), Y)))
+    return deduce(X, e.lines)
+
+
+def imp_cases_proof(X, Y):
+    """⊢ (X → Y) → ((¬X → Y) → Y): under ¬Y, contraposition gives ¬X and ¬¬X, so ¬(X → X);
+    discharge ¬Y, CP gives (X → X) → Y, and ⊢ X → X gives Y."""
+    d = Deriv()
+    ny = d.hyp(N(Y))
+    nx = d.mp(ny, d.mp(d.hyp(I(X, Y)), d.use(contrapose_proof(X, Y))))
+    nnx = d.mp(ny, d.mp(d.hyp(I(N(X), Y)), d.use(contrapose_proof(N(X), Y))))
+    d.mp(nx, d.mp(nnx, d.use(neg_imp_any_proof(N(X), N(I(X, X))))))
+    e = Deriv()
+    h = e.use(deduce(N(Y), d.lines))               # ¬Y → ¬(X → X)
+    g = e.mp(h, e.ax('CP', I(X, X), Y))           # (X → X) → Y
+    e.mp(e.use(id_proof(X)), g)
+    return deduce(I(X, Y), deduce(I(N(X), Y), e.lines))
+
+
+# ------------------------------------------- proofs composed from optimised lemmas
+#
+# The mechanical proofs above inline the mechanical proofs of the lemmas they use, so their
+# menus grow quickly (imp_cases: 8,788 formulas). A composed proof uses instead the OPTIMISED
+# proofs of those lemmas (each the result of a search), with the letters substituted.
+
+def expand(lines):
+    """Splice the closed proofs of `lemma` lines into a derivation."""
+    out, idx = [], {}
+    for n, (f, j) in enumerate(lines):
+        if j[0] == 'lemma':
+            off = len(out)
+            for g, jj in expand(j[1]):
+                out.append((g, ('mp', jj[1] + off, jj[2] + off) if jj[0] == 'mp' else jj))
+        elif j[0] == 'mp':
+            out.append((f, ('mp', idx[j[1]], idx[j[2]])))
+        else:
+            out.append((f, j))
+        idx[n] = len(out) - 1
+    return out
+
+
+def subst_lines(lines, s):
+    """Substitute formulas for the letters of a closed derivation."""
+    def sub(f):
+        return subst(f, {**{n: V(n) for n in range(3)}, **s})
+    return [(sub(f), ('ax', j[1]) + tuple(sub(x) for x in j[2:]) if j[0] == 'ax' else j)
+            for f, j in lines]
+
+
+_OPTIMISED = {}
+
+
+def optimised(name, X=A, Y=B, Z=C):
+    """The optimised proof of a lemma, found by the search over its menu, for formulas X, Y, Z
+    in place of A, B, C."""
+    if name not in _OPTIMISED:
+        target, menu, _ = problem(name)
+        size, how, _ = search(target, menu)
+        _OPTIMISED[name] = linearise(target, how)
+    return subst_lines(_OPTIMISED[name], {0: X, 1: Y, 2: Z})
+
+
+def composed_contrapose(X, Y):
+    """(X → Y) → (¬Y → ¬X), using the optimised dn_elim and dn_intro."""
+    d = Deriv()
+    x = d.mp(d.hyp(N(N(X))), d.lemma(optimised('dn_elim', X)))
+    y = d.mp(x, d.hyp(I(X, Y)))
+    d.mp(y, d.lemma(optimised('dn_intro', Y)))
+    e = Deriv()
+    nn = e.use(deduce(N(N(X)), d.lines))
+    e.mp(nn, e.ax('CP', N(Y), N(X)))
+    return expand(deduce(I(X, Y), e.lines))
+
+
+def composed_imp_neg_imp(X, Y):
+    """X → (¬Y → ¬(X → Y)), using the optimised contrapose (composed)."""
+    d = Deriv()
+    d.mp(d.hyp(X), d.hyp(I(X, Y)))
+    e = Deriv()
+    h = e.use(deduce(I(X, Y), d.lines))
+    e.mp(h, e.lemma(optimised('contrapose_c', I(X, Y), Y)))
+    return expand(deduce(X, e.lines))
+
+
+def composed_imp_cases(X, Y):
+    """(X → Y) → ((¬X → Y) → Y), from the optimised contrapose (composed), syllogism,
+    neg_imp_any and X → X. Under the assumptions X → Y and ¬X → Y only (a third assumption ¬Y
+    would make the deduction theorem wrap every line once more): contraposition gives ¬Y → ¬X and
+    ¬Y → ¬¬X; the syllogism chains ¬Y → ¬¬X with ¬¬X → (¬X → Z), for Z = ¬(X → X); S then gives
+    ¬Y → Z; CP turns it into (X → X) → Y, and ⊢ X → X gives Y."""
+    Z = N(I(X, X))
+    d = Deriv()
+    c1 = d.mp(d.hyp(I(X, Y)), d.lemma(optimised('contrapose_c', X, Y)))          # ¬Y → ¬X
+    c2 = d.mp(d.hyp(I(N(X), Y)), d.lemma(optimised('contrapose_c', N(X), Y)))   # ¬Y → ¬¬X
+    sy = d.mp(c2, d.lemma(optimised('syllogism', N(Y), N(N(X)), I(N(X), Z))))
+    w = d.mp(d.lemma(optimised('neg_imp_any', N(X), Z)), sy)                     # ¬Y → (¬X → Z)
+    t = d.mp(w, d.ax('S', N(Y), N(X), Z))                     # (¬Y → ¬X) → (¬Y → Z)
+    nz = d.mp(c1, t)                                          # ¬Y → Z
+    g = d.mp(nz, d.ax('CP', I(X, X), Y))                      # (X → X) → Y
+    d.mp(d.lemma(optimised('id', X)), g)
+    return expand(deduce(I(X, Y), deduce(I(N(X), Y), d.lines)))
 
 
 def menu_of(proof):
@@ -209,6 +407,13 @@ def problem(name):
              (C, ('mp', 2, 3))]
         p = deduce(I(A, B), deduce(I(B, C), deduce(A, d)))
         return I(I(A, B), I(I(B, C), I(A, C))), menu_of(p), len(p)
+    if name in COMPOSED:
+        target, build = COMPOSED[name]
+        proof = build(A, B)
+        return target, menu_of(proof), len(proof)
+    if name in LEMMAS:
+        target, proof = LEMMAS[name]
+        return target, menu_of(proof), len(proof)
     raise SystemExit(f'unknown problem {name}')
 
 
@@ -224,8 +429,36 @@ def lean_derivation(lines):
     return '[' + ',\n'.join(out).lstrip() + ']'
 
 
+# The lemmas of Lpl/HilbertLemmas.lean: (target, proof from the deduction theorem).
+LEMMAS = {
+    'neg_imp_any': (I(N(A), I(A, B)), neg_imp_any_proof(A, B)),
+    'contrapose': (I(I(A, B), I(N(B), N(A))), contrapose_proof(A, B)),
+    'imp_neg_imp': (I(A, I(N(B), N(I(A, B)))), imp_neg_imp_proof(A, B)),
+    'imp_cases': (I(I(A, B), I(I(N(A), B), B)), imp_cases_proof(A, B)),
+}
+
+# The same lemmas, proved from the optimised proofs of the lemmas they use.
+COMPOSED = {
+    'contrapose_c': (I(I(A, B), I(N(B), N(A))), composed_contrapose),
+    'imp_neg_imp_c': (I(A, I(N(B), N(I(A, B)))), composed_imp_neg_imp),
+    'imp_cases_c': (I(I(A, B), I(I(N(A), B), B)), composed_imp_cases),
+}
+
 LEAN_TITLES = {'dn_elim': '¬¬A → A', 'dn_intro': 'A → ¬¬A', 'id': 'A → A',
-               'syllogism': '(A → B) → ((B → C) → (A → C))'}
+               'syllogism': '(A → B) → ((B → C) → (A → C))',
+               'neg_imp_any': '¬A → (A → B)', 'contrapose': '(A → B) → (¬B → ¬A)',
+               'imp_neg_imp': 'A → (¬B → ¬(A → B))',
+               'imp_cases': '(A → B) → ((¬A → B) → B)'}
+for _n in COMPOSED:
+    LEAN_TITLES[_n] = LEAN_TITLES[_n[:-2]]
+
+
+def menu_source(problem_name, title):
+    """What the menu is: the building blocks of which proof."""
+    if problem_name in COMPOSED:
+        return (f'the proof of `{title}` assembled from the optimised proofs of the lemmas it '
+                f'uses')
+    return f"the deduction theorem's proof of `{title}`"
 
 
 def build_dag(target, menu):
@@ -300,6 +533,7 @@ def dag_files(name, problem_name, target, menu, theorem, module, ranges_per_part
     ivals = [index[insts[(k, ia, ib, ic)]] for k in range(3) for ia in range(m)
              for ib in range(m) for ic in range(m)]
     title = LEAN_TITLES[problem_name]
+    source = menu_source(problem_name, title)
     N = name
     preamble = """set_option linter.style.longLine false
 
@@ -378,7 +612,7 @@ theorem {N}InstAll : ∀ (k : Fin 3), ∀ ia < {N}MenuIdx.length, ∀ ib < {N}Me
 theorem {N}Cert : DagCert {N}Look {N}Len {N}Size {N}Cost {N}Cap {N}MenuIdx :=
   DagCert.of_checks (packedLook_none {N}Ns {N}Len) {N}All {N}InstAll
 
-/-- The menu: the building blocks of the deduction theorem's proof of `{title}`. -/
+/-- The menu: the building blocks of {source}. -/
 def {N}Menu : List Form :=
   [{menu_lean}]
 
@@ -402,7 +636,7 @@ end Ant
 # `{title}` needs a proof tree of size {cap} over its building blocks
 
 Generated by `tools/proof_search.py {problem_name}` (see the tool's `--dagcert-*` options). The
-menu is the {m} formulas that the deduction theorem's proof of `{title}` substitutes into the
+menu is the {m} formulas that {source} substitutes into the
 axioms. The certificate stores every formula once, as a node of a shared graph ({n:,} nodes),
 packed 64 bits per node into numbers of 500 nodes; Lean's kernel reads them with fast
 arithmetic on large numbers.
@@ -447,10 +681,383 @@ Standard axioms only.
     return files
 
 
+# ------------------------------------------------- sparse certificates (Lpl/SparseCert.lean)
+
+def sparse_table(target, menu):
+    """Values for a sparse certificate: formulas without a node have value 1, and a value v >= 4
+    needs val p + val (p → q) + 1 >= v for every step p, p → q with p → q on the spine of an
+    axiom instance. Greedy: start from the target at its optimal size N and push the needed
+    values onto premises, never above their true cost (so the result is always satisfiable).
+    Returns (N, values)."""
+    N, _, _, cost, universe = search(target, menu, full=True)
+    cap = lambda f: cost.get(f, N)
+    cons = {}
+    for g in universe:
+        if g[0] == 'imp':
+            cons.setdefault(g[2], []).append(g)
+    r = {target: N}
+    R = lambda f: r.get(f, 1)
+    heap, done = [(-N, show(target), target)], {}
+    while heap:
+        nv, _, q = heapq.heappop(heap)
+        v = -nv
+        if R(q) != v or done.get(q) == v:
+            continue
+        done[q] = v
+        if v <= 3:
+            continue
+        for s in sorted(cons.get(q, []), key=show):
+            p = s[1]
+            need = v - 1 - R(p) - R(s)
+            if need <= 0:
+                continue
+            for x in sorted((s, p), key=lambda x: (x not in r, x is p)):   # tabled first, then major
+                room = cap(x) - R(x)
+                if room <= 0:
+                    continue
+                add = min(room, need)
+                r[x] = R(x) + add
+                need -= add
+                heapq.heappush(heap, (-r[x], show(x), x))
+                if need == 0:
+                    break
+            assert need == 0, 'no valid values'
+    return N, r
+
+
+def sparse_graph(target, menu):
+    """The graph of a sparse certificate: tabled formulas, the menu, the target, and every
+    formula that a check of `PairsOK` looks up, with their subformulas, sorted by key."""
+    N, r = sparse_table(target, menu)
+    mset = set(menu)
+    roots = set(r) | mset | {target}
+    for q, v in r.items():
+        if v < 4:
+            continue
+        if q in mset:
+            roots.update(I(m, q) for m in menu)
+        if q[0] == 'imp':
+            u, w = q[1], q[2]
+            if u in mset and w in mset:
+                roots.add(I(w, q))
+                for b in menu:
+                    roots.update((I(u, b), I(I(u, b), q)))
+                roots.add(I(I(N_(w), N_(u)), q))
+            if u[0] == 'imp' and w[0] == 'imp' and u[1] == w[1] and \
+                    {u[1], u[2], w[2]} <= mset:
+                a, b, c = u[1], u[2], w[2]
+                roots.add(I(I(a, I(b, c)), q))
+    allf, stack = set(), list(roots)
+    while stack:
+        f = stack.pop()
+        if f in allf:
+            continue
+        allf.add(f)
+        if f[0] != 'v':
+            stack.extend(f[1:])
+    sizes = {}
+
+    def size(f):
+        if f not in sizes:
+            sizes[f] = 1 if f[0] == 'v' else 1 + sum(size(g) for g in f[1:])
+        return sizes[f]
+
+    levels = {}
+    for f in allf:
+        levels.setdefault(size(f), []).append(f)
+    index, nodes = {}, []
+    for sz in sorted(levels):
+        level = []
+        for f in levels[sz]:
+            key = ((0, f[1], 0) if f[0] == 'v' else (1, index[f[1]], 0) if f[0] == 'not'
+                   else (2, index[f[1]], index[f[2]]))
+            level.append((key, f))
+        for key, f in sorted(level):
+            index[f] = len(nodes)
+            nodes.append((key, f, sz, r.get(f, 1)))
+    assert len(nodes) < 2 ** 22 and max(nd[2] for nd in nodes) < 2 ** 10 and N < 256, \
+        (len(nodes), max(nd[2] for nd in nodes), N)
+    return N, nodes, index
+
+
+N_ = N      # the formula constructor ¬, under a name free for local use
+
+
+HASH_FUEL = 32
+
+
+def hash_imp(j, k):
+    return j * 40503 + k * 65599 + 1
+
+
+def hash_neg(j):
+    return j * 40503 + 7
+
+
+def build_hash(nodes, keys):
+    """The hash table of Lpl/SparseCert.lean (`hprobe`): the node indices of the looked-up
+    `j → k` and `¬j`, by linear probing. Returns (P, slots)."""
+    P = 2 * len(keys) + 1
+    slots = [0] * P
+    used = [False] * P
+    for kind, j, k in sorted(keys):
+        x = nodes_index_of[(kind, j, k)]
+        h = hash_imp(j, k) if kind == 2 else hash_neg(j)
+        for t in range(HASH_FUEL):
+            if not used[(h + t) % P]:
+                used[(h + t) % P] = True
+                slots[(h + t) % P] = x
+                break
+        else:
+            raise AssertionError('hash table too full')
+    return P, slots
+
+
+nodes_index_of = {}
+
+
+def sparse_selfcheck(nodes, index, menu, target, N, table=None):
+    """The checks of Lpl/SparseCert.lean, run in Python before Lean runs them. With `table`
+    (P, slots), `find` and `fneg` probe the hash table exactly as Lean does; without, they look
+    nodes up directly. Returns the set of looked-up keys (kind, j, k)."""
+    look = [nd[0] for nd in nodes]
+    val = [nd[3] for nd in nodes]
+    size = [nd[2] for nd in nodes]
+    menu_i = [index[x] for x in menu]
+    mset = set(menu_i)
+    key = lambda i: (size[i],) + look[i]
+
+    def bsearch(t, lo, hi, fuel=40):
+        while fuel and hi > lo + 1:
+            mid = (lo + hi) // 2
+            lo, hi = (lo, mid) if t < key(mid) else (mid, hi)
+            fuel -= 1
+        return lo
+
+    keys = set()
+    by_look = {nd[0]: i for i, nd in enumerate(nodes)}
+
+    def probe(nd, h):
+        P, slots = table
+        for t in range(HASH_FUEL):
+            x = slots[(h + t) % P]
+            if look[x] == nd:
+                return x
+        return 0
+
+    def find(j, k):
+        keys.add((2, j, k))
+        if table:
+            return probe((2, j, k), hash_imp(j, k))
+        return by_look.get((2, j, k), 0)
+
+    def fneg(j):
+        keys.add((1, j, 0))
+        if table:
+            return probe((1, j, 0), hash_neg(j))
+        return by_look.get((1, j, 0), 0)
+    imp = lambda i: look[i] if look[i][0] == 2 else None
+
+    def pair(p, q):
+        x = find(p, q)
+        return look[x] == (2, p, q) and val[q] <= val[p] + val[x] + 1
+
+    def is_inst(i):
+        t = imp(i)
+        if not t:
+            return False
+        _, a, u = t
+        tu = imp(u)
+        if tu and a in mset and tu[2] == a and tu[1] in mset:
+            return True                                            # K
+        ta, tb = imp(a), imp(u)
+        if ta and tb and ta[1] in mset:
+            tv = imp(ta[2])
+            if tv and tv[1] in mset and tv[2] in mset and \
+                    look[tb[1]] == (2, ta[1], tv[1]) and look[tb[2]] == (2, ta[1], tv[2]):
+                return True                                        # S
+        if ta and look[ta[1]][0] == 1 and look[ta[2]][0] == 1:
+            b, a2 = look[ta[1]][1], look[ta[2]][1]
+            if a2 in mset and b in mset and look[u] == (2, a2, b):
+                return True                                        # CP
+        return False
+
+    for i in range(len(nodes)):
+        if i + 1 < len(nodes):
+            assert key(i) < key(i + 1)
+        if val[i] >= 2:
+            assert not is_inst(i), ('instance with value', i)
+        if val[i] < 4:
+            continue
+        if i in mset:
+            assert all(pair(m, i) for m in menu_i), ('menu pairs', i)
+        t = imp(i)
+        if t:
+            _, u, w = t
+            if u in mset and w in mset:
+                assert pair(w, i), ('K', i)
+                for b in menu_i:
+                    x = find(u, b)
+                    assert look[x] == (2, u, b) and pair(x, i), ('S2', i)
+                nw, nu = fneg(w), fneg(u)
+                x = find(nw, nu)
+                assert look[nw] == (1, w, 0) and look[nu] == (1, u, 0) and \
+                    look[x] == (2, nw, nu) and pair(x, i), ('CP', i)
+            tu, tw = imp(u), imp(w)
+            if tu and tw and tu[1] == tw[1] and {tu[1], tu[2], tw[2]} <= mset:
+                a, b, c = tu[1], tu[2], tw[2]
+                y = find(b, c)
+                x = find(a, y)
+                assert look[y] == (2, b, c) and look[x] == (2, a, y) and pair(x, i), ('S1', i)
+    for m in menu_i:
+        s_ = m
+        while imp(s_):
+            _, p, q = look[s_]
+            assert val[q] < 4 or val[q] <= val[p] + val[s_] + 1, ('spine', m)
+            s_ = q
+    assert val[index[target]] == N
+    return keys
+
+
+def sparse_files(name, problem_name, target, menu, theorem, module, ranges_per_part=40):
+    """The Lean files of a sparse certificate (Lpl/SparseCert.lean): one file, or with a module
+    folder: Data, node-check parts, and the assembling file. Returns (suffix or '', content)."""
+    N, nodes, index = sparse_graph(target, menu)
+    keys = sparse_selfcheck(nodes, index, menu, target, N)
+    nodes_index_of.clear()
+    nodes_index_of.update({nd[0]: i for i, nd in enumerate(nodes)})
+    P, slots = build_hash(nodes, keys)
+    sparse_selfcheck(nodes, index, menu, target, N, (P, slots))
+    size, _, _ = search(target, menu)
+    assert size == N
+    n, m = len(nodes), len(menu)
+    tabled = sum(1 for nd in nodes if nd[3] > 1)
+    words = [tag | (j << 2) | (k << 24) | (sz << 46) | (v << 56)
+             for (tag, j, k), _, sz, v in nodes]
+    title = LEAN_TITLES[problem_name]
+    source = menu_source(problem_name, title)
+    Nm = name
+    preamble = """set_option linter.style.longLine false
+
+namespace Ant
+
+local infixr:25 " ⇒ " => Form.imp
+local prefix:max "∼" => Form.neg
+"""
+    data = f"""/-- The graph: 64 bits per node (kind 2, children 22 + 22, size 10, value 8). -/
+def {Nm}Ns : List (List ℕ) :=
+  {pack_table(words, 64)}
+
+def {Nm}Len : ℕ := {n}
+def {Nm}MenuIdx : List ℕ := [{', '.join(str(index[x]) for x in menu)}]
+def {Nm}TargetIdx : ℕ := {index[target]}
+
+def {Nm}Look : ℕ → Option Node := spLook {Nm}Ns {Nm}Len
+def {Nm}Size : ℕ → ℕ := spSize {Nm}Ns
+def {Nm}Val : ℕ → ℕ := spVal {Nm}Ns
+/-- Hash table of the nodes the checks look up: 22 bits per slot, {P} slots. -/
+def {Nm}Hs : List (List ℕ) :=
+  {pack_table(slots, 22)}
+def {Nm}Find (j k : ℕ) : ℕ := hashedFind {Nm}Ns {Nm}Hs {Nm}Len {P} j k
+def {Nm}Fneg (j : ℕ) : ℕ := hashedFneg {Nm}Ns {Nm}Hs {Nm}Len {P} j
+"""
+    args = f'{Nm}Look {Nm}Len {Nm}Size {Nm}Val {Nm}MenuIdx {Nm}Find {Nm}Fneg'
+    bounds = list(range(0, n, 500)) + [n]
+    nr = len(bounds) - 1
+
+    def range_thm(c):
+        return (f'theorem {Nm}Range{c} : ∀ i, {bounds[c]} ≤ i → i < {bounds[c + 1]} →\n'
+                f'    SNodeOK {args} i :=\n'
+                f'  forall_of_allR (by decide +kernel :\n'
+                f'    allR (fun i => decide (SNodeOK {args} i)) {bounds[c]} {bounds[c + 1] - bounds[c]} = true)\n')
+
+    def chain(names_bounds, indent='  '):
+        out = ''
+        for nm, hi in names_bounds[:-1]:
+            out += f'{indent}by_cases h{hi} : i < {hi}\n{indent}· exact {nm} i (by omega) h{hi}\n'
+        out += f'{indent}exact {names_bounds[-1][0]} i (by omega) (by omega)\n'
+        return out
+
+    def span_thm(nm, lo, hi, parts):
+        return (f'theorem {nm} : ∀ i, {lo} ≤ i → i < {hi} →\n'
+                f'    SNodeOK {args} i := by\n  intro i h1 h2\n' + chain(parts))
+
+    menu_lean = ',\n    '.join(lean(f) for f in menu)
+    final = f"""/-- Every node passes its checks ({n:,} nodes). -/
+theorem {Nm}All : ∀ i < {Nm}Len, SNodeOK {args} i := by
+  intro i hi
+  have hl : {Nm}Len = {n} := rfl
+  rw [hl] at hi
+@@ALLCHAIN@@
+/-- The menu's nodes, and the inequality along their spines. -/
+theorem {Nm}MenuOK : ∀ m ∈ {Nm}MenuIdx, m < {Nm}Len ∧ spineOK {Nm}Look {Nm}Val {Nm}Len m = true := by
+  decide +kernel
+
+/-- **The certificate holds.** -/
+theorem {Nm}Cert : SparseCert {args} :=
+  SparseCert.of_checks (spLook_none {Nm}Ns {Nm}Len) {Nm}All {Nm}MenuOK
+
+/-- The menu: the building blocks of {source}. -/
+def {Nm}Menu : List Form :=
+  [{menu_lean}]
+
+theorem {Nm}Menu_eq : {Nm}MenuIdx.map (denote {Nm}Look) = {Nm}Menu := by decide +kernel
+
+theorem {Nm}Target : denote {Nm}Look {Nm}TargetIdx = ({lean(target)}) ∧ {Nm}TargetIdx < {Nm}Len ∧
+    {Nm}Val {Nm}TargetIdx = {N} := by decide +kernel
+
+/-- **`{title}` is optimal at size {N} over its building blocks**: every proof tree of
+`{title}` from the menu has size at least {N}. -/
+theorem {theorem} (n : ℕ) (h : MenuTree {Nm}Menu ({lean(target)}) n) : {N} ≤ n := by
+  rw [← {Nm}Menu_eq] at h
+  obtain ⟨h1, h2, h3⟩ := {Nm}Target
+  rw [← h1] at h
+  have := {Nm}Cert.optimal h2 h
+  rwa [h3] at this
+
+end Ant
+"""
+    doc = f"""/-!
+# `{title}` needs a proof tree of size {N} over its building blocks
+
+Generated by `tools/proof_search.py {problem_name}` (see the tool's `--sparse-*` options). The
+menu is the {m} formulas that {source} substitutes into the
+axioms. This is a **sparse** certificate (`Lpl/SparseCert.lean`): a formula without a node has
+value 1, and only {tabled:,} formulas have larger values; with the formulas their checks look up,
+the graph has {n:,} nodes, packed 64 bits per node into numbers of 500 nodes.
+
+**`{theorem}`**: every proof tree of `{title}` built from the menu has size at least {N}, the
+size of the proof found by the search: it is optimal over these building blocks.
+
+Standard axioms only.
+-/
+"""
+    if not module:
+        body = ''.join(range_thm(c) + '\n' for c in range(nr))
+        allchain = chain([(f'{Nm}Range{c}', bounds[c + 1]) for c in range(nr)])
+        return [('', 'import Lpl.SparseCert\n\n' + doc + '\n' + preamble + '\n' + data + '\n' +
+                 body + final.replace('@@ALLCHAIN@@', allchain))]
+    files = [('Data', f'import Lpl.SparseCert\n\n/-! Data of the certificate `{module}` '
+              f'(generated). -/\n\n' + preamble + '\n' + data + '\nend Ant\n')]
+    spans = []
+    for p_, c0 in enumerate(range(0, nr, ranges_per_part)):
+        cs = list(range(c0, min(c0 + ranges_per_part, nr)))
+        lo, hi = bounds[cs[0]], bounds[cs[-1] + 1]
+        spans.append((f'{Nm}Span{p_}', hi))
+        txt = ''.join(range_thm(c) + '\n' for c in cs)
+        txt += span_thm(f'{Nm}Span{p_}', lo, hi, [(f'{Nm}Range{c}', bounds[c + 1]) for c in cs])
+        files.append((f'Nodes{p_:03d}', f'import {module}.Data\n\n/-! Node checks {lo}–{hi - 1} '
+                      f'(generated). -/\n\n' + preamble + '\n' + txt + '\nend Ant\n'))
+    imports = '\n'.join(f'import {module}.{suf}' for suf, _ in files)
+    files.append(('', imports + '\n\n' + doc + '\n' + preamble + '\n' +
+                  final.replace('@@ALLCHAIN@@', chain(spans))))
+    return files
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('problem', choices=['id', 'dn_elim', 'dn_intro', 'syllogism'])
+    ap.add_argument('problem', choices=['id', 'dn_elim', 'dn_intro', 'syllogism'] + list(LEMMAS) + list(COMPOSED))
     ap.add_argument('--lean', action='store_true', help='print the proof as a Lean derivation')
     ap.add_argument('--cert', action='store_true',
                     help='print a Lean cost table certifying optimality (small menus only)')
@@ -464,8 +1071,30 @@ def main():
     ap.add_argument('--ias-per-part', type=int, default=8,
                     help='instance-check theorems per file, with --dagcert-dir')
     ap.add_argument('--theorem', default='optimal', help='theorem name (with --dagcert-*)')
+    ap.add_argument('--sparse-lean', metavar='NAME',
+                    help='print a complete Lean file with a sparse certificate '
+                         '(Lpl/SparseCert.lean)')
+    ap.add_argument('--sparse-dir', nargs=2, metavar=('NAME', 'MODULE'),
+                    help='write a sparse certificate as a folder of Lean files under MODULE')
     args = ap.parse_args()
     target, menu, mech = problem(args.problem)
+    if args.sparse_lean:
+        files = sparse_files(args.sparse_lean, args.problem, target, menu, args.theorem, '')
+        print(files[0][1], end='')
+        return
+    if args.sparse_dir:
+        name, module = args.sparse_dir
+        root = module.replace('.', '/')
+        files = sparse_files(name, args.problem, target, menu, args.theorem, module,
+                             args.ranges_per_part)
+        import os
+        os.makedirs(root, exist_ok=True)
+        for suf, content in files:
+            path = f'{root}/{suf}.lean' if suf else f'{root}.lean'
+            with open(path, 'w') as fh:
+                fh.write(content)
+            print(path)
+        return
     if args.dagcert_lean:
         files = dag_files(args.dagcert_lean, args.problem, target, menu, args.theorem, '')
         print(files[0][1], end='')
@@ -486,7 +1115,9 @@ def main():
     size, how, stats = search(target, menu)
     print(f'target: {show(target)}')
     if mech:
-        print(f'proof from the deduction theorem: {mech} lines')
+        how_made = ('proof assembled from optimised lemmas' if args.problem in COMPOSED
+                    else 'proof from the deduction theorem')
+        print(f'{how_made}: {mech} lines')
     print(f"menu: {stats['menu']} building blocks, {stats['instances']} axiom instances, "
           f"universe of {stats['universe']} formulas")
     if size is None:

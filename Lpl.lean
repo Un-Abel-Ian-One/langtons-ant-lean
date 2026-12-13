@@ -53,3 +53,5 @@ import Lpl.StrongCompleteness
 import Lpl.Compactness
 import Lpl.Independence
 import Lpl.ProofSearch
+import Lpl.LemmaProofs
+import Lpl.SparseCert

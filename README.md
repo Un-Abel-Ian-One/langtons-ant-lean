@@ -876,13 +876,33 @@ Menus can be harvested from the proof the deduction theorem produces mechanicall
 | `¬¬A → A` | 26 lines | 20 lines |
 | `A → ¬¬A` | 28 lines | 22 lines |
 | `(A → B) → ((B → C) → (A → C))` | 161 lines | 15 lines |
+| `¬A → (A → B)` | 71 lines | 7 lines |
 
 ```sh
 python3 tools/proof_search.py syllogism --lean     # the proof, and its Lean derivation
 ```
 
-**Lean checks the results.** `dnElimOpt_checks`, `dnIntroOpt_checks` and `syllogismOpt_checks`:
-the derivation checker accepts the three optimised proofs (by `decide`).
+**Composed menus.** The deduction theorem's proofs of the lemmas towards completeness
+(`Lpl/HilbertLemmas.lean`) inline the proofs of the lemmas they use, and every discharged
+assumption wraps every line again, so their menus grow fast: 148 building blocks for
+contraposition, 461 for `A → (¬B → ¬(A → B))`, 8,788 for proof by cases. A **composed** proof
+uses instead the *optimised* proofs of the lemmas it uses, each as a single line that the
+deduction theorem lifts with one K step, and its own menu is harvested from that (the tool's
+problems `contrapose_c`, `imp_neg_imp_c`, `imp_cases_c`):
+
+| lemma | deduction theorem (menu) | composed proof (menu) | shortest over its building blocks |
+|---|---|---|---|
+| `(A → B) → (¬B → ¬A)` | 365 lines (148) | 117 lines (45) | 70 lines |
+| `A → (¬B → ¬(A → B))` | 1,133 lines (461) | 110 lines (45) | 88 lines |
+| `(A → B) → ((¬A → B) → B)` | 21,968 lines (8,788) | 323 lines (117) | 185 lines |
+
+Over the deduction theorem's own menu, the search finds contraposition in 71 lines; the other
+two menus are too large to search.
+
+**Lean checks the results.** `dnElimOpt_checks`, `dnIntroOpt_checks`, `syllogismOpt_checks` and
+`negImpAnyOpt_checks` (`Lpl/ProofSearch.lean`), and `contraposeOpt_checks`,
+`impNegImpOpt_checks` and `impCasesOpt_checks` (`Lpl/LemmaProofs.lean`): the derivation checker
+accepts the optimised proofs.
 
 **Optimality certificates.** `MenuTree menu f n` is a proof tree of size `n` for `f` built from
 the menu. **`cert_lower_bound`**: a cost table over a universe closed under conclusions, giving
@@ -892,27 +912,44 @@ conditions (`CostCert`) are a finite check. **`id_optimal`**: the tool's 26-form
 `A → A` passes the check, so every proof of `A → A` from the menu `A, A → A` has size at least
 5, and the classic proof has size 5.
 
-**Larger certificates** (`Lpl/DagCert.lean`, `LplCerts/DnElimCert.lean`). Writing every formula of a
-certificate out in full exhausts the memory of a small machine: just reading a 2,271-formula
-table into Lean took about 2.4 GB. So the certificate stores formulas the way the search does,
-as a **shared graph**: each node is a variable, `¬` of an earlier node, or an implication between
-two earlier nodes, and every subformula appears once. Only formulas cheaper than the target need
-costs; every other formula costs the cap. The nodes are kept strictly increasing in a key (size,
-kind, children), which proves that no formula appears twice (`denote_inj`), and
-**`dag_lower_bound`** turns the conditions into a lower bound on every proof tree. The graph is
-packed 64 bits per node into a few large numbers, which Lean's kernel reads with fast arithmetic
-on large numbers. `python3 tools/proof_search.py dn_elim --dagcert-lean dn --theorem
-dnElim_optimal` writes the whole Lean file.
+**Graph certificates** (`Lpl/DagCert.lean`). Writing every formula of a certificate out in full
+exhausts the memory of a small machine: just reading a 2,271-formula table into Lean took about
+2.4 GB. So a certificate stores formulas the way the search does, as a **shared graph**: each
+node is a variable, `¬` of an earlier node, or an implication between two earlier nodes, and
+every subformula appears once. The nodes are kept strictly increasing in a key (size, kind,
+children), which proves that no formula appears twice (`denote_inj`). The graph is packed 64
+bits per node into a few large numbers, which Lean's kernel reads with fast arithmetic on large
+numbers. In a graph certificate every formula without a node costs the cap, the largest cost,
+so every formula cheaper than the target, every axiom instance included, must be a node:
+**`dag_lower_bound`**. For the syllogism that is 754,792 nodes, 18 MB, and 2 h 20 min of checking.
 
-* **`dnElim_optimal`** (`LplCerts/DnElimCert.lean`, 5,439 nodes, checked in under a minute): every
-  proof tree of `¬¬A → A` built from its menu has size at least 21, so the search's 20-line
-  proof, which uses one line twice, is optimal over its building blocks.
-* **`dnIntro_optimal`** (`LplCerts/DnIntroCert.lean`, 6,897 nodes, about a minute): every proof tree of
-  `A → ¬¬A` built from its menu has size at least 23, so the search's 22-line proof, which also
-  uses one line twice, is optimal over its building blocks.
+**Sparse certificates** (`Lpl/SparseCert.lean`) turn this around: a formula without a node has
+value **1**, the smallest size of any proof tree, and only formulas whose larger value matters
+are nodes. A value above 1 must then be justified against every way the formula can be derived,
+and that is made finite by **`MenuTree.onSpine`**: a formula with a proof tree from the menu lies
+on the right spine of an axiom instance (`x₁ → (x₂ → … → f)`), since modus ponens only ever
+moves one step down a spine. So for a node `q` the steps `p, p → q ⊢ q` come in a few shapes
+(`q` a menu formula; `q = b → a`, `a → c`, `(a → b) → (a → c)` or `a → b`, for menu formulas
+`a, b, c`; or `p → q` on the spine of a menu formula), and each is checked against Knuth's
+inequality. The nodes these checks need are found in a hash table and confirmed by the check,
+so the lookup needs no proof. **`sparse_lower_bound`**: these conditions bound every proof tree
+from below. The theorems are word for word those of graph certificates; the tool chooses the
+values greedily (`--sparse-lean`, `--sparse-dir`) and runs every check in Python first.
 
-The syllogism's 15-line proof is found by the search but not yet certified: its universe has
-about 500,000 formulas.
+| certificate | graph certificate | sparse certificate | checked in |
+|---|---|---|---|
+| **`dnElim_optimal`**: `¬¬A → A`, size ≥ 21 | 5,439 nodes | 1,505 nodes | 21 s |
+| **`dnIntro_optimal`**: `A → ¬¬A`, size ≥ 23 | 6,897 nodes | 2,018 nodes | 27 s |
+| **`negImpAny_optimal`**: `¬A → (A → B)`, size ≥ 7 | 66,939 nodes (12 min) | 202 nodes | 5 s |
+| **`syllogism_optimal`**: `(A → B) → ((B → C) → (A → C))`, size ≥ 15 | 754,792 nodes (2 h 20 min) | 82,333 nodes | 36 min |
+| **`contrapose_optimal`**: `(A → B) → (¬B → ¬A)`, size ≥ 71 | 276,426 nodes (1 h) | 95,110 nodes | 34 min |
+| **`impNegImp_optimal`**: `A → (¬B → ¬(A → B))`, size ≥ 89 | 276,426 nodes | 95,989 nodes | 34 min |
+
+Each bound is the size of the search's proof, which is therefore optimal over its building
+blocks (the proofs of `¬¬A → A`, `A → ¬¬A`, contraposition and `A → (¬B → ¬(A → B))` use one
+line twice, so their sizes exceed their line counts by one). All are in `LplCerts/`, standard
+axioms only. Proof by cases is not yet certified: its sparse certificate would have 1,786,580
+nodes, because its target size, 209, gives over a million formulas values above 1.
 
 "Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
 shortest proofs is computationally hard in general.

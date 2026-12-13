@@ -15,6 +15,7 @@ The proofs below were found by the tool; Lean checks them.
 * **`dnElimOpt_checks`**: `¬¬A → A` in 20 lines (the deduction theorem's proof has 26).
 * **`dnIntroOpt_checks`**: `A → ¬¬A` in 22 lines (28).
 * **`syllogismOpt_checks`**: `(A → B) → ((B → C) → (A → C))` in 15 lines (161).
+* **`negImpAnyOpt_checks`**: `¬A → (A → B)` in 7 lines (71).
 
 Optimality, relative to a menu:
 
@@ -166,6 +167,23 @@ def syllogismOpt : List (Form × Just) :=
     ((fA ⇒ fB) ⇒ (fB ⇒ fC) ⇒ fA ⇒ fC,
       .mp 0 13)]
 
+/-- `¬A → (A → B)` in 7 lines. -/
+def negImpAnyOpt : List (Form × Just) :=
+  [(∼fA ⇒ ∼fB ⇒ ∼fA,
+      .ax 0 (∼fA) (∼fB) (fA)),
+    ((∼fB ⇒ ∼fA) ⇒ fA ⇒ fB,
+      .ax 2 (fA) (fB) (fA)),
+    (((∼fB ⇒ ∼fA) ⇒ fA ⇒ fB) ⇒ ∼fA ⇒ (∼fB ⇒ ∼fA) ⇒ fA ⇒ fB,
+      .ax 0 ((∼fB ⇒ ∼fA) ⇒ fA ⇒ fB) (∼fA) (fA)),
+    (∼fA ⇒ (∼fB ⇒ ∼fA) ⇒ fA ⇒ fB,
+      .mp 1 2),
+    ((∼fA ⇒ (∼fB ⇒ ∼fA) ⇒ fA ⇒ fB) ⇒ (∼fA ⇒ ∼fB ⇒ ∼fA) ⇒ ∼fA ⇒ fA ⇒ fB,
+      .ax 1 (∼fA) (∼fB ⇒ ∼fA) (fA ⇒ fB)),
+    ((∼fA ⇒ ∼fB ⇒ ∼fA) ⇒ ∼fA ⇒ fA ⇒ fB,
+      .mp 3 4),
+    (∼fA ⇒ fA ⇒ fB,
+      .mp 0 5)]
+
 theorem dnElimOpt_checks : checkDeriv [] dnElimOpt = true ∧ dnElimOpt.length = 20 ∧
     (dnElimOpt.getLast?.map Prod.fst) = some (∼∼fA ⇒ fA) := by decide
 
@@ -174,6 +192,9 @@ theorem dnIntroOpt_checks : checkDeriv [] dnIntroOpt = true ∧ dnIntroOpt.lengt
 
 theorem syllogismOpt_checks : checkDeriv [] syllogismOpt = true ∧ syllogismOpt.length = 15 ∧
     (syllogismOpt.getLast?.map Prod.fst) = some ((fA ⇒ fB) ⇒ (fB ⇒ fC) ⇒ fA ⇒ fC) := by decide
+
+theorem negImpAnyOpt_checks : checkDeriv [] negImpAnyOpt = true ∧ negImpAnyOpt.length = 7 ∧
+    (negImpAnyOpt.getLast?.map Prod.fst) = some (∼fA ⇒ fA ⇒ fB) := by decide
 
 /-! ## Optimality certificates -/
 
