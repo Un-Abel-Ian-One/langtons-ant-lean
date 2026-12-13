@@ -36,3 +36,4 @@ import Lpl.Reversible
 import Lpl.ProofIdentity
 import Lpl.ProofTypes
 import Lpl.ProofTypeCount
+import Lpl.ProofTag

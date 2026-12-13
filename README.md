@@ -15,7 +15,8 @@ computers can decide. Starting from the definition of the ant, it proves:
   identity for the proof: different proofs always settle into different grids
   (`proof_identity_injective`); coarser than that, the route the ant takes is a proof type that
   determines the verdict (`route_determines_verdict`); the resolution checker's 2²¹ inputs have
-  exactly 78 proof types (`card_proofTypes`);
+  exactly 78 proof types (`card_proofTypes`); the proof's G′ tag depends only on its number of
+  turns mod 4, and the resolution proofs have exactly 3 tags (`tag_mod_four`, `card_proofTags`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -486,6 +487,29 @@ inputs is out of reach for Lean's kernel, so the count is structural:
 * **`accepted_types`**, **`rejected_by_step`**: 4 types are accepted, one for each valid
   refutation, and the 74 rejected types split 18, 28 and 28 by the resolution step at which the
   proof first goes wrong.
+
+## The G′ tag of a proof
+
+`Lpl/ProofTag.lean`, standard axioms only. The correctness proof follows the ant to a final head
+whose motion is determined by the route (`finalHead`, via `pathElt_stair`). Its image in G′ is
+the proof's **G′ tag**.
+
+* **Straight stretches vanish in G′.** A stretch of `d` periods moves by `d • (-2, -2)`, which
+  lies in `N`. Only turns leave a trace: a left turn adds `(1, 1)` to the position's key and a
+  right turn adds `(0, 3)`, whatever the distances (`pkey_left`, `pkey_right`).
+* **`tag_of_length`**, **`tag_mod_four`**: for **every** compiled layout, the tag depends only
+  on the number of turns, and only on that number mod 4. The four tags are listed in
+  `tag_values`; 0 turns (mod 4) gives the identity (`tag_zero`).
+* **`verdict_of_tag`**: the tag determines the verdict, through its rotation.
+
+So a proof's classifications form a chain, from finest to coarsest:
+
+> identity → route (78 types) → number of turns → G′ tag → verdict.
+
+For the resolution checker (`resolution_tags`, `card_proofTags`): the 78 proof types use 7
+different numbers of turns (0, 2, 4, 6, 8 and 10 for rejected proofs, 9 for accepted ones), and
+the 2²¹ proofs have exactly 3 G′ tags. All 4 accepted types share one tag. The 74 rejected types
+split between the other two, by whether their number of turns is 0 or 2 mod 4.
 
 ## Experiments (Python, in `tools/`)
 
