@@ -17,6 +17,10 @@ computers can decide. Starting from the definition of the ant, it proves:
   determines the verdict (`route_determines_verdict`); the resolution checker's 2²¹ inputs have
   exactly 78 proof types (`card_proofTypes`); the proof's G′ tag depends only on its number of
   turns mod 4, and the resolution proofs have exactly 3 tags (`tag_mod_four`, `card_proofTags`);
+  the number of turns is the number of true facts the checker consults, plus at most one
+  correction (`turns_formula`); and a route's element of G is the ordered product of its
+  pieces' elements, which in G′ depend only on each piece's number of turns
+  (`finalHead_append`, `pi_finalHead_append`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -518,6 +522,49 @@ the route, while G′ collapses the 78 types to 3. Separating them inside a fini
 needs a large one. By computation, the smallest rotation-preserving quotient G/Λ that does it
 has 1,924 elements, and which quotient is smallest depends on the layout's coordinates, not on
 the proofs.
+
+## What each part of a checker contributes: the turn-count formula
+
+`Lpl/TurnCount.lean`, standard axioms only. In every compiled layout the ant turns for two
+reasons only: at the switch cell of each **true fact the checker consults** (each variable read
+on the decision path whose value is `true`), and at most once more at the end, on the constant
+bit, as a **correction** when the parity of those turns does not already match the verdict.
+
+* **`turns_formula`**: the number of turns on the route is the number of `true` answers on the
+  decision path (`BTree.trueFacts`), plus 1 exactly when the verdict differs from their parity.
+  `turns_le`: so it is that count or one more.
+* Example (`refutation_turns`): the valid refutation consults 9 true facts, its 9 one-bits, and
+  needs no correction, so its route has 9 turns.
+
+So an atomic piece of a checker affects the rest of the path only through the true facts it
+consults. When their number is odd it swaps the direction (south-west and south-east) of every
+later leg, and it adds to the turn count, which G′ reads mod 4. For example, compiled on its
+own and reading `B` first, `B ⇒ A` has three route shapes (a computation, not yet a theorem):
+when `B` is false the ant never reaches `A`'s cell and turns once, as a correction (vacuous
+truth); when both hold it turns at `B`, at `A`, and once more (truth by evidence); and when `B`
+holds without `A` it turns at `B` and once more (refutation). The two kinds of truth get
+different G′ tags.
+
+## Composition in G: a route's element is the product of its pieces
+
+`Lpl/Composition.lean`, standard axioms only. A route is a list of gadgets, straight stretches
+and turns, and its element of G is their ordered product.
+
+* **`gadgetsElt_eq_prod`**, **`gadgetsElt_append`**: the element of a list of gadgets is the
+  product of their elements, so joining pieces multiplies their elements, in order.
+* **`straight_add`**: consecutive straight stretches merge, so where a split falls inside a
+  straight stretch does not matter.
+* **`stairElt_append`**, **`finalHead_append`**: splitting a route into two consecutive pieces
+  factors its element. The second piece starts in the direction the first one ends in
+  (`dirAfter`), which is how an odd number of turns in one piece changes the next.
+* **`pi_straight`**, **`pi_stairElt_length`**, **`pi_finalHead_append`**: in G′ every straight
+  stretch vanishes, so a piece's factor depends only on its starting direction and its number
+  of turns (`pieceTag`), not on its distances or its position in the layout. In G′ each
+  component of a checker contributes a factor independent of its context, and the whole route's
+  image is the product of these factors.
+
+In G the factors do depend on the distances, which carry where each turn happens. That is why G
+tells all 78 resolution proof types apart while G′ sees only 3.
 
 ## Experiments (Python, in `tools/`)
 
