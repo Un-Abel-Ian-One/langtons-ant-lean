@@ -14,7 +14,8 @@ computers can decide. Starting from the definition of the ant, it proves:
 * the ant can be run backwards (`stepEquiv`), so the grid a proof settles into is a lossless
   identity for the proof: different proofs always settle into different grids
   (`proof_identity_injective`); coarser than that, the route the ant takes is a proof type that
-  determines the verdict (`route_determines_verdict`);
+  determines the verdict (`route_determines_verdict`); the resolution checker's 2²¹ inputs have
+  exactly 78 proof types (`card_proofTypes`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -471,9 +472,20 @@ and the switch cells it turns at. It is a natural **proof type**.
   have different routes (`verdict_coarser_than_route`).
 
 In the resolution checker the route records where a proof first goes wrong, or, for a valid
-proof, which of the 4 refutations it is. A computation (not yet a theorem) finds 78 route
-classes among the 2²¹ inputs: 4 accepted and 74 rejected (18 failing in the first resolution
-step, 28 in the second, 28 in the third).
+proof, which of the 4 refutations it is.
+
+**Exactly 78 proof types** (`Lpl/ProofTypeCount.lean`, standard axioms only). Checking all 2²¹
+inputs is out of reach for Lean's kernel, so the count is structural:
+
+* **`route_of_decisions`**: for **every** compiled layout, the route depends only on the answers
+  the decision tree reads before reaching a leaf. Inputs that reach the same leaf take the same
+  route, and every input reaches one of the tree's leaves (`decisions_mem_leafPaths`).
+* The resolution checker's tree has 78 leaves. A representative proof reaches each one, and
+  their 78 routes are all different (`rep_decisions`, `rep_routes_nodup`, checked by the kernel).
+* **`card_proofTypes`**: so the 2²¹ possible proofs have exactly 78 proof types.
+* **`accepted_types`**, **`rejected_by_step`**: 4 types are accepted, one for each valid
+  refutation, and the 74 rejected types split 18, 28 and 28 by the resolution step at which the
+  proof first goes wrong.
 
 ## Experiments (Python, in `tools/`)
 
