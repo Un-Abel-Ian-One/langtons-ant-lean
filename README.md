@@ -28,7 +28,10 @@ computers can decide. Starting from the definition of the ant, it proves:
   the example formula has 3 steps, so every proof the checker accepts is a shortest one
   (`shortest_refutation`, `accepted_are_shortest`); every logical axiom collapses to the same
   trivial checker, but compiled from its syntax each has its own route fingerprint
-  (`tautology_iff_memCollapse`, `axiom_profiles`);
+  (`tautology_iff_memCollapse`, `axiom_profiles`); with modus ponens the axioms form a Hilbert
+  system, which is sound, and its first lemma `A → A` has a kernel-checked derivation
+  (`soundness`, `idDeriv_checks`, `provable_id`); and the ant checks derivations of `A → A`,
+  where collapsing the checker leaves a single proof (`ant_checks_derivations`, `skel_collapse`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -665,6 +668,57 @@ routes are its vacuous truths: when `A` is false the ant never reads `B`. The fi
 belongs to the formula **as written**, with its evaluation order; a logically equivalent formula
 can have a different one.
 
+## A Hilbert system, and the first lemma `A → A`
+
+`Lpl/Hilbert.lean`, standard axioms only. The axioms become **schemas**: any formulas may be
+substituted for `A`, `B`, `C` (`Form.subst`). With the single rule **modus ponens** (from `P`
+and `P → Q`, conclude `Q`), the schemas K, S and CP form Łukasiewicz's standard system for `→`
+and `¬` (`Provable`).
+
+* **`soundness`**: every provable formula is a tautology, so every lemma, like every axiom,
+  collapses to the trivial checker "true" (`provable_collapses`).
+* **`checkDeriv`**: a Boolean derivation checker. A derivation is a list of lines, each a formula
+  with its justification: an axiom instance (which schema, and what is substituted) or modus
+  ponens from two earlier lines. **`checkDeriv_sound`**: every line of a checked derivation is
+  provable.
+* **The first lemma.** The classic 5-line derivation of `A → A`:
+  1. `(A → ((A → A) → A)) → ((A → (A → A)) → (A → A))` (S, with `A`, `A → A`, `A`)
+  2. `A → ((A → A) → A)` (K, with `A`, `A → A`)
+  3. `(A → (A → A)) → (A → A)` (modus ponens, 2 and 1)
+  4. `A → (A → A)` (K, with `A`, `A`)
+  5. `A → A` (modus ponens, 4 and 3)
+
+  **`idDeriv_checks`**: the derivation checker accepts it (checked by the kernel), so
+  `A → A` is provable (`provable_A_imp_A`). **`provable_id`**: and `⊢ P → P` for every formula
+  `P`, by the same five steps.
+* **`id_fingerprint`**: as a statement, `A → A` has the route fingerprint `[1, 3]`, the same as
+  `¬¬A → A`. The two statements look alike to the ant, though their proofs differ.
+
+## The ant checks derivations: the proof of `A → A` gets a route
+
+`Lpl/DerivChecker.lean`. Derivations of any size are not a fixed-size Boolean function, so this
+checker fixes the **shape** of the classic derivation of `A → A` and encodes the choices within
+it: lines 1, 2 and 4 are axiom instances, each encoded in 5 bits (the schema, 2 bits, and what
+is substituted for `A`, `B`, `C`, either `A` or `A → A`), and lines 3 and 5 are modus ponens as in
+the classic derivation. That gives 15 bits, 32,768 candidate derivations.
+
+* `skelChecker` accepts a candidate exactly when the derivation checker accepts it and it ends in
+  `A → A`. **`skelChecker_sound`**: an accepted candidate really derives `A → A`.
+* **`ant_checks_derivations`**: compiled through its pruned decision tree, the checker runs on the
+  ant: on every candidate, the highway runs south-east exactly when the candidate is a
+  derivation of `A → A`. That the pruned tree computes the checker on all 32,768 inputs
+  (`skelTree_check`) is evaluated by `native_decide`; checking it in Lean's kernel exhausted the
+  memory of the 8 GB machine this was developed on.
+* **`skel_types`**: exactly 4 candidates are accepted, and the 32,768 candidates have exactly 21
+  proof types.
+* **`skel_collapse`**: the 4 accepted candidates differ only in what is substituted for `C` in
+  the two K lines, which K never uses. Collapsing the checker removes those tests: 14 proof types
+  remain, and the 4 accepting leaves become **one**. Up to choices that cannot matter, this shape
+  has a unique proof of `A → A`.
+* **`id_route`**: the classic derivation consults 3 true facts and takes 3 turns, while the
+  statement `A → A` has the fingerprint `[1, 3]`. The proof and the statement are different
+  objects to the ant.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. They concern the highway conjecture, which remains open.
@@ -698,8 +752,9 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
-`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, and the
-check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`. The general
+`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the
+check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check
+`skelTree_check` over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general
 lemmas in those files use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
