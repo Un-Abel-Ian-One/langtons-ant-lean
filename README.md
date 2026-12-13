@@ -782,7 +782,28 @@ the **literal** of a variable is the variable signed this way, `p` or `¬p`.
   `⊢ ((A → B) → A) → A` for all formulas `A`, `B`, with no derivation written by hand.
 
 Formulas whose own connectives include `∧` or `∨`, such as `A ∨ ¬A`, are outside the system's
-language, and the axioms K, S and CP say nothing about them.
+language, and the axioms K, S and CP say nothing about them. The next section brings them in.
+
+## `∧` and `∨` by translation: provable = tautology = collapses to "true"
+
+`Lpl/Translate.lean`, standard axioms only. `∧` and `∨` become abbreviations: `A ∧ B` is
+`¬(A → ¬B)` and `A ∨ B` is `¬A → B`, and `Form.tr` translates every connective of a formula. No
+axioms are added, so `Provable`, the derivation checker and the optimality certificates are
+unchanged.
+
+* **`Form.eval_tr`**: a formula and its translation are true under the same assignments;
+  **`Form.tr_of_impNeg`**: formulas built from `→` and `¬` are left as they are.
+* **`provable_tr_iff`**: for **every** formula `f`, the translation of `f` is provable exactly
+  when `f` is a tautology.
+* **`provable_tr_iff_collapse`**: with `tautology_iff_memCollapse`, three descriptions of the
+  same formulas agree, for every formula `f`:
+
+  > `f` is provable (translated) ↔ `f` is a tautology ↔ the ant's checker for `f` collapses
+  > to the single leaf "true".
+
+* **`six_axioms_provable`**: all six formulas of the fingerprint table, excluded middle and
+  `(A ∧ (A → B)) → B` included, are provable once translated; **`excluded_middle`**: `⊢ A ∨ ¬A`
+  for every formula `A`.
 
 ## Shortest proofs: search and certificates
 
