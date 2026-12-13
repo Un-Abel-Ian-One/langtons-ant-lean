@@ -743,6 +743,21 @@ the classic derivation. That gives 15 bits, 32,768 candidate derivations.
 
   By soundness each is a tautology (`new_lemmas_tautologies`).
 
+## Towards completeness: four more lemmas
+
+`Lpl/HilbertLemmas.lean`, standard axioms only. Soundness says every provable formula is a
+tautology. The converse, **completeness**, is the next goal: every tautology built from `→` and
+`¬` is provable. Kalmár's proof of it needs seven lemmas. `dn_elim`, `dn_intro` and the axiom
+CP are three; here are the other four, for all formulas `A`, `B`:
+
+* **`neg_imp_any`**: `⊢ ¬A → (A → B)`: a contradiction implies anything;
+* **`contrapose`**: `⊢ (A → B) → (¬B → ¬A)`: contraposition, the converse direction of CP;
+* **`imp_neg_imp`**: `⊢ A → (¬B → ¬(A → B))`: a true `A` and a false `B` make `A → B` false;
+* **`imp_cases`**: `⊢ (A → B) → ((¬A → B) → B)`: proof by cases on `A`.
+
+Each is found by reasoning from assumptions and discharging them with the deduction theorem,
+and by soundness each is a tautology (`kalmar_lemmas_tautologies`).
+
 ## Shortest proofs: search and certificates
 
 `tools/proof_search.py` and `Lpl/ProofSearch.lean`, standard axioms only.
