@@ -790,11 +790,18 @@ costs; every other formula costs the cap. The nodes are kept strictly increasing
 kind, children), which proves that no formula appears twice (`denote_inj`), and
 **`dag_lower_bound`** turns the conditions into a lower bound on every proof tree. The graph is
 packed 64 bits per node into a few large numbers, which Lean's kernel reads with fast arithmetic
-on large numbers (`python3 tools/proof_search.py dn_elim --dagcert dn` produces the data).
-**`dnElim_optimal`**: for `¬¬A → A` (5,439 nodes, checked in under a minute), every proof tree
-built from the menu has size at least 21, so the search's 20-line proof, which uses one line
-twice, is optimal over its building blocks. `A → ¬¬A` and the syllogism are found by the search
-but not yet certified; the syllogism's universe has about 500,000 formulas.
+on large numbers. `python3 tools/proof_search.py dn_elim --dagcert-lean dn --theorem
+dnElim_optimal` writes the whole Lean file.
+
+* **`dnElim_optimal`** (`Lpl/DnElimCert.lean`, 5,439 nodes, checked in under a minute): every
+  proof tree of `¬¬A → A` built from its menu has size at least 21, so the search's 20-line
+  proof, which uses one line twice, is optimal over its building blocks.
+* **`dnIntro_optimal`** (`Lpl/DnIntroCert.lean`, 6,897 nodes, about a minute): every proof tree of
+  `A → ¬¬A` built from its menu has size at least 23, so the search's 22-line proof, which also
+  uses one line twice, is optimal over its building blocks.
+
+The syllogism's 15-line proof is found by the search but not yet certified: its universe has
+about 500,000 formulas.
 
 "Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
 shortest proofs is computationally hard in general.

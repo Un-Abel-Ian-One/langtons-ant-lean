@@ -48,3 +48,4 @@ import Lpl.DerivChecker
 import Lpl.Deduction
 import Lpl.ProofSearch
 import Lpl.DnElimCert
+import Lpl.DnIntroCert
