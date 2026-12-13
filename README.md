@@ -511,6 +511,14 @@ different numbers of turns (0, 2, 4, 6, 8 and 10 for rejected proofs, 9 for acce
 the 2²¹ proofs have exactly 3 G′ tags. All 4 accepted types share one tag. The 74 rejected types
 split between the other two, by whether their number of turns is 0 or 2 mod 4.
 
+**G itself separates every proof type** (`proofHead_eq_iff`, `card_proofHeads`). Before passing
+to G′, the final head motion in G is different for each of the 78 proof types: two resolution
+proofs end at the same head exactly when they have the same route. So G is exactly as fine as
+the route, while G′ collapses the 78 types to 3. Separating them inside a finite quotient of G
+needs a large one. By computation, the smallest rotation-preserving quotient G/Λ that does it
+has 1,924 elements, and which quotient is smallest depends on the layout's coordinates, not on
+the proofs.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. They concern the highway conjecture, which remains open.

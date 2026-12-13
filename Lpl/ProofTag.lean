@@ -24,6 +24,10 @@ For the resolution checker (`resolution_tags`): the 78 proof types have 7 differ
 turns and only 3 different tags. The 4 accepted types share one tag, and the 74 rejected types
 split between the other two, by the number of turns mod 4.
 
+The full group G is exactly as fine as the route: for the resolution checker, the final head
+motion in G separates all 78 proof types (`proofHead_eq_iff`, `card_proofHeads`). Passing to G′
+collapses them to 3.
+
 Standard axioms only.
 -/
 
@@ -180,5 +184,42 @@ theorem card_proofTags : (Set.range proofTag).ncard = 3 := by
       rw [proofTag, tag, kappa'_pi, kappa_finalHead]
   rw [← Set.ncard_image_of_injective _ kappa'_injective, e, Set.ncard_coe_finset]
   decide +kernel
+
+/-! ## The final head in G separates all 78 proof types -/
+
+/-- The final head motion (in G) of a 21-bit resolution proof. -/
+def proofHead (bits : Fin 21 → Bool) : Motion := finalHead (proofType bits).1
+
+/-- The 78 representatives end at 78 different heads in G. -/
+theorem rep_heads_nodup : (resLeaves.map fun l => finalHead (proofType (ofList l)).1).Nodup := by
+  decide +kernel
+
+/-- **The final head in G determines the proof type**: two resolution proofs end at the same
+head exactly when they have the same route. -/
+theorem proofHead_eq_iff (b b' : Fin 21 → Bool) :
+    proofHead b = proofHead b' ↔ proofType b = proofType b' := by
+  constructor
+  · intro h
+    obtain ⟨l, hl, he⟩ := proofType_eq_rep b
+    obtain ⟨l', hl', he'⟩ := proofType_eq_rep b'
+    rw [proofHead, proofHead, he, he'] at h
+    rw [he, he', List.inj_on_of_nodup_map rep_heads_nodup hl hl' h]
+  · intro h; rw [proofHead, proofHead, h]
+
+/-- **The 2²¹ resolution proofs end at exactly 78 different heads in G**, one per proof type,
+while G′ sees only 3 of them (`card_proofTags`). -/
+theorem card_proofHeads : (Set.range proofHead).ncard = 78 := by
+  have e : Set.range proofHead =
+      ↑(resLeaves.map fun l => finalHead (proofType (ofList l)).1).toFinset := by
+    ext m
+    rw [Set.mem_range, Finset.mem_coe, List.mem_toFinset, List.mem_map]
+    constructor
+    · rintro ⟨bits, rfl⟩
+      obtain ⟨l, hl, he⟩ := proofType_eq_rep bits
+      exact ⟨l, hl, by rw [proofHead, he]⟩
+    · rintro ⟨l, _, rfl⟩
+      exact ⟨ofList l, rfl⟩
+  rw [e, Set.ncard_coe_finset, List.toFinset_card_of_nodup rep_heads_nodup, List.length_map,
+    resLeaves_length]
 
 end Ant
