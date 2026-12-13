@@ -1,5 +1,6 @@
 import Lpl.ProofSearch
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Optimality certificates on a shared graph of formulas
@@ -408,27 +409,29 @@ theorem DagCert.of_checks {instX : ℕ → ℕ → ℕ → ℕ → ℕ}
 
 /-! ## Packing a graph into numbers -/
 
-/-- A node packed into 64 bits: kind (2 bits), first child (16), second child (16), size (8),
+/-- Entry `idx` of a table packed `bits` bits per entry, 500 entries per number and 32 numbers
+per group. Keeping each number small keeps the kernel's intermediate results small, and the two
+levels keep list lookups short. -/
+def slot (Ns : List (List ℕ)) (bits idx : ℕ) : ℕ :=
+  (Ns.getD (idx / 16000) []).getD (idx / 500 % 32) 0 / 2 ^ (bits * (idx % 500)) % 2 ^ bits
+
+/-- A node packed into 64 bits: kind (2 bits), first child (20), second child (20), size (12),
 cost (8). -/
 def unpackNode (w : ℕ) : Node :=
   match w % 4 with
-  | 0 => .var (w / 4 % 65536)
-  | 1 => .neg (w / 4 % 65536)
-  | _ => .imp (w / 4 % 65536) (w / 262144 % 65536)
+  | 0 => .var (w / 4 % 2 ^ 20)
+  | 1 => .neg (w / 4 % 2 ^ 20)
+  | _ => .imp (w / 4 % 2 ^ 20) (w / 2 ^ 22 % 2 ^ 20)
 
-/-- The 64-bit word of node `i`, the nodes being packed `per` to a number in the list `Ds`.
-Keeping each number small keeps the kernel's intermediate results small. -/
-def word (Ds : List ℕ) (per i : ℕ) : ℕ := Ds.getD (i / per) 0 / 2 ^ (64 * (i % per)) % 2 ^ 64
+def packedLook (Ns : List (List ℕ)) (len : ℕ) (i : ℕ) : Option Node :=
+  if i < len then some (unpackNode (slot Ns 64 i)) else none
 
-def packedLook (Ds : List ℕ) (per len : ℕ) (i : ℕ) : Option Node :=
-  if i < len then some (unpackNode (word Ds per i)) else none
+def packedSize (Ns : List (List ℕ)) (i : ℕ) : ℕ := slot Ns 64 i / 2 ^ 42 % 2 ^ 12
 
-def packedSize (Ds : List ℕ) (per : ℕ) (i : ℕ) : ℕ := word Ds per i / 2 ^ 34 % 256
+def packedCost (Ns : List (List ℕ)) (cap : ℕ) (i : ℕ) : ℕ := min (slot Ns 64 i / 2 ^ 54 % 256) cap
 
-def packedCost (Ds : List ℕ) (per cap : ℕ) (i : ℕ) : ℕ := min (word Ds per i / 2 ^ 42 % 256) cap
-
-theorem packedLook_none (Ds : List ℕ) (per len : ℕ) :
-    ∀ i, len ≤ i → packedLook Ds per len i = none := by
+theorem packedLook_none (Ns : List (List ℕ)) (len : ℕ) :
+    ∀ i, len ≤ i → packedLook Ns len i = none := by
   intro i hi; simp [packedLook, show ¬ i < len by omega]
 
 end Ant

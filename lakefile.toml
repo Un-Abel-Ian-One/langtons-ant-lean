@@ -19,3 +19,8 @@ rev = "v4.36.0"
 
 [[lean_lib]]
 name = "Lpl"
+
+# Optimality certificates for shortest proofs: large, so not part of the default build.
+# Check them with `lake build LplCerts`.
+[[lean_lib]]
+name = "LplCerts"

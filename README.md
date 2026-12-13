@@ -781,7 +781,7 @@ conditions (`CostCert`) are a finite check. **`id_optimal`**: the tool's 26-form
 `A → A` passes the check, so every proof of `A → A` from the menu `A, A → A` has size at least
 5, and the classic proof has size 5.
 
-**Larger certificates** (`Lpl/DagCert.lean`, `Lpl/DnElimCert.lean`). Writing every formula of a
+**Larger certificates** (`Lpl/DagCert.lean`, `LplCerts/DnElimCert.lean`). Writing every formula of a
 certificate out in full exhausts the memory of a small machine: just reading a 2,271-formula
 table into Lean took about 2.4 GB. So the certificate stores formulas the way the search does,
 as a **shared graph**: each node is a variable, `¬` of an earlier node, or an implication between
@@ -793,10 +793,10 @@ packed 64 bits per node into a few large numbers, which Lean's kernel reads with
 on large numbers. `python3 tools/proof_search.py dn_elim --dagcert-lean dn --theorem
 dnElim_optimal` writes the whole Lean file.
 
-* **`dnElim_optimal`** (`Lpl/DnElimCert.lean`, 5,439 nodes, checked in under a minute): every
+* **`dnElim_optimal`** (`LplCerts/DnElimCert.lean`, 5,439 nodes, checked in under a minute): every
   proof tree of `¬¬A → A` built from its menu has size at least 21, so the search's 20-line
   proof, which uses one line twice, is optimal over its building blocks.
-* **`dnIntro_optimal`** (`Lpl/DnIntroCert.lean`, 6,897 nodes, about a minute): every proof tree of
+* **`dnIntro_optimal`** (`LplCerts/DnIntroCert.lean`, 6,897 nodes, about a minute): every proof tree of
   `A → ¬¬A` built from its menu has size at least 23, so the search's 22-line proof, which also
   uses one line twice, is optimal over its building blocks.
 
@@ -866,8 +866,13 @@ Requires [elan](https://github.com/leanprover/elan). The project pins Lean
 
 ```sh
 lake exe cache get   # download prebuilt Mathlib (several GB)
-lake build           # check every proof
+lake build           # check every proof in the main library, Lpl
 ```
+
+The optimality certificates for shortest proofs are a separate library, `LplCerts`, because
+they are large: each needs several GB of memory while Lean's kernel checks it. They are not
+part of the default build. `tools/check_certs.sh` checks them one at a time (`lake build
+LplCerts` would check them in parallel).
 
 `Explore.lean` contains `#eval` experiments (the highway's 104-bit cycle word, its group
 element, and so on). Run it with `lake env lean Explore.lean`.

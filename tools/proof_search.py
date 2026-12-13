@@ -224,171 +224,227 @@ def lean_derivation(lines):
     return '[' + ',\n'.join(out).lstrip() + ']'
 
 
-def dag_certificate(name, target, menu):
-    """An optimality certificate on a shared graph of formulas (Lpl/DagCert.lean): numbered nodes
-    (a variable, ¬ of an earlier node, or an implication between earlier nodes), each formula
-    once, ordered by the key (size, kind, children); the cost of every node (the cap, the
-    target's cost, for formulas that are not cheaper than the target); and the node of every
-    axiom instance from the menu. Everything is packed into two large numbers (64 bits per node,
-    16 bits per instance), which Lean's kernel reads with fast arithmetic."""
+LEAN_TITLES = {'dn_elim': '¬¬A → A', 'dn_intro': 'A → ¬¬A', 'id': 'A → A',
+               'syllogism': '(A → B) → ((B → C) → (A → C))'}
+
+
+def build_dag(target, menu):
+    """The shared graph of a certificate: every formula cheaper than the target, every axiom
+    instance from the menu, the menu and the target, with all their subformulas, each once.
+    Nodes are ordered by the key (size, kind, children). Returns (cap, nodes, index, insts):
+    nodes are (key, formula, size, cost); insts maps (k, ia, ib, ic) to a formula."""
     _, _, _, cost, _ = search(target, menu, full=True)
     cap = cost[target]
-    roots = [f for f, c in cost.items() if c < cap] + list(menu) + [target]
     insts = {}
     for k, kname in enumerate(['K', 'S', 'CP']):
         for ia, a in enumerate(menu):
             for ib, b in enumerate(menu):
                 for ic, c in enumerate(menu):
                     insts[(k, ia, ib, ic)] = instance(kname, a, b, c)
-    roots += list(insts.values())
-    allf = set()
-
-    def collect(f):
+    roots = [f for f, c in cost.items() if c < cap] + list(menu) + [target] + list(insts.values())
+    allf, stack = set(), list(roots)
+    while stack:
+        f = stack.pop()
         if f in allf:
-            return
+            continue
         allf.add(f)
-        for g in f[1:] if f[0] != 'v' else []:
-            collect(g)
-
-    for f in roots:
-        collect(f)
+        if f[0] != 'v':
+            stack.extend(f[1:])
+    sizes = {}
 
     def size(f):
-        return 1 if f[0] == 'v' else 1 + sum(size(g) for g in f[1:])
+        if f not in sizes:
+            sizes[f] = 1 if f[0] == 'v' else 1 + sum(size(g) for g in f[1:])
+        return sizes[f]
 
+    levels = {}
+    for f in allf:
+        levels.setdefault(size(f), []).append(f)
     index, nodes = {}, []
-    for sz in sorted({size(f) for f in allf}):
+    for sz in sorted(levels):
         level = []
-        for f in allf:
-            if size(f) != sz:
-                continue
-            if f[0] == 'v':
-                key = (0, f[1], 0)
-            elif f[0] == 'not':
-                key = (1, index[f[1]], 0)
-            else:
-                key = (2, index[f[1]], index[f[2]])
+        for f in levels[sz]:
+            key = ((0, f[1], 0) if f[0] == 'v' else (1, index[f[1]], 0) if f[0] == 'not'
+                   else (2, index[f[1]], index[f[2]]))
             level.append((key, f))
         for key, f in sorted(level):
             index[f] = len(nodes)
-            nodes.append((key, f, sz))
-
-    n, m = len(nodes), len(menu)
-    assert n < 65536 and max(nd[2] for nd in nodes) < 256 and cap < 256
-    per = 500
-    Ds = []
-    for start in range(0, n, per):
-        D = 0
-        for i in range(start, min(start + per, n)):
-            (tag, j, k), f, sz = nodes[i]
-            c = min(cost.get(f, cap), cap)
-            D |= (tag | (j << 2) | (k << 18) | (sz << 34) | (c << 42)) << (64 * (i - start))
-        Ds.append(D)
-    E = 0
-    for (k, ia, ib, ic), f in insts.items():
-        E |= index[f] << (16 * (((k * m + ia) * m + ib) * m + ic))
-    out = [f'-- graph certificate for {show(target)}: cap {cap}, {n} nodes, menu of {m}', '']
-    out.append(f'/-- The graph, packed: 64 bits per node, {per} nodes per number. -/\n'
-               f'def {name}Ds : List ℕ :=\n  [' + ',\n   '.join(hex(D) for D in Ds) + ']')
-    out.append(f'def {name}Per : ℕ := {per}')
-    out.append(f'def {name}Len : ℕ := {n}')
-    out.append(f'def {name}Cap : ℕ := {cap}')
-    out.append(f'def {name}MenuIdx : List ℕ := [' + ', '.join(str(index[x]) for x in menu) + ']')
-    out.append(f'/-- The node of each axiom instance, packed: 16 bits per (schema, a, b, c). -/\n'
-               f'def {name}E : ℕ :=\n  {hex(E)}')
-    out.append(f'def {name}TargetIdx : ℕ := {index[target]}')
-    return '\n'.join(out)
+            nodes.append((key, f, sz, min(cost.get(f, cap), cap)))
+    assert len(nodes) < 2 ** 20 and max(nd[2] for nd in nodes) < 2 ** 12 and cap < 256
+    return cap, nodes, index, insts
 
 
-LEAN_TITLES = {'dn_elim': '¬¬A → A', 'dn_intro': 'A → ¬¬A', 'id': 'A → A',
-               'syllogism': '(A → B) → ((B → C) → (A → C))'}
+def pack_table(values, bits):
+    """Values packed `bits` bits each, 500 per number, 32 numbers per group (Lean: `slot`)."""
+    nums = []
+    for start in range(0, len(values), 500):
+        x = 0
+        for i, v in enumerate(values[start:start + 500]):
+            x |= v << (bits * i)
+        nums.append(x)
+    groups = [nums[g:g + 32] for g in range(0, len(nums), 32)]
+    return '[' + ',\n  '.join('[' + ',\n   '.join(hex(x) for x in grp) + ']' for grp in groups) + ']'
 
 
-def dag_lean_file(name, problem_name, target, menu, theorem):
-    """A complete Lean file certifying that every proof tree of `target` from `menu` has size at
-    least the search's optimum (Lpl/DagCert.lean)."""
-    data = dag_certificate(name, target, menu)
+def dag_files(name, problem_name, target, menu, theorem, module, ranges_per_part=0,
+              ias_per_part=0):
+    """The Lean files of a certificate (Lpl/DagCert.lean). With ranges_per_part = 0, one file;
+    otherwise a folder: Data, node-check parts, instance-check parts, and the assembling file.
+    Returns a list of (module suffix or '', content)."""
+    cap, nodes, index, insts = build_dag(target, menu)
     size, _, _ = search(target, menu)
-    n = int(re.search(rf'def {name}Len : ℕ := (\d+)', data).group(1))
-    bounds = list(range(0, n, 500)) + [n]
-    m = len(menu)
+    assert size == cap
+    n, m = len(nodes), len(menu)
+    words = [tag | (j << 2) | (k << 22) | (sz << 42) | (c << 54)
+             for (tag, j, k), _, sz, c in nodes]
+    ivals = [index[insts[(k, ia, ib, ic)]] for k in range(3) for ia in range(m)
+             for ib in range(m) for ic in range(m)]
     title = LEAN_TITLES[problem_name]
-    ranges = ''.join(
-        f'theorem {name}Range{c} : ∀ i, {bounds[c]} ≤ i → i < {bounds[c + 1]} →\n'
-        f'    NodeOK {name}Look {name}Len {name}Size {name}Cost {name}Cap i := by\n  decide +kernel\n\n'
-        for c in range(len(bounds) - 1))
-    cases = ''.join(f'  by_cases h{c} : i < {bounds[c + 1]}\n  · exact {name}Range{c} i (by omega) h{c}\n'
-                    for c in range(len(bounds) - 2))
-    cases += f'  exact {name}Range{len(bounds) - 2} i (by omega) (by omega)\n'
-    menu_lean = ',\n    '.join(lean(f) for f in menu)
-    return f'''import Lpl.DagCert
-
-/-!
-# `{title}` needs a proof tree of size {size} over its building blocks
-
-Generated by `tools/proof_search.py {problem_name} --dagcert-lean {name}`. The menu is the {m}
-formulas that the deduction theorem's proof of `{title}` substitutes into the axioms. The
-certificate stores every formula once, as a node of a shared graph ({n:,} nodes), packed 64 bits
-per node into numbers of 500 nodes each. Lean's kernel reads them with fast arithmetic on large
-numbers.
-
-**`{theorem}`**: every proof tree of `{title}` built from the menu has size at least {size},
-the size of the proof found by the search (`Lpl/ProofSearch.lean`): it is optimal over these
-building blocks.
-
-Standard axioms only.
--/
-
-set_option linter.style.longLine false
+    N = name
+    preamble = """set_option linter.style.longLine false
 
 namespace Ant
 
 local infixr:25 " ⇒ " => Form.imp
 local prefix:max "∼" => Form.neg
+"""
+    data = f"""/-- The graph: 64 bits per node (kind 2, children 20 + 20, size 12, cost 8). -/
+def {N}Ns : List (List ℕ) :=
+  {pack_table(words, 64)}
 
-{data}
+def {N}Len : ℕ := {n}
+def {N}Cap : ℕ := {cap}
+def {N}MenuIdx : List ℕ := [{', '.join(str(index[x]) for x in menu)}]
+/-- The node of each axiom instance: 32 bits per (schema, a, b, c). -/
+def {N}Es : List (List ℕ) :=
+  {pack_table(ivals, 32)}
+def {N}TargetIdx : ℕ := {index[target]}
 
-def {name}Look : ℕ → Option Node := packedLook {name}Ds {name}Per {name}Len
-def {name}Size : ℕ → ℕ := packedSize {name}Ds {name}Per
-def {name}Cost : ℕ → ℕ := packedCost {name}Ds {name}Per {name}Cap
-def {name}InstX (k ia ib ic : ℕ) : ℕ :=
-  {name}E / 2 ^ (16 * (((k * {m} + ia) * {m} + ib) * {m} + ic)) % 65536
+def {N}Look : ℕ → Option Node := packedLook {N}Ns {N}Len
+def {N}Size : ℕ → ℕ := packedSize {N}Ns
+def {N}Cost : ℕ → ℕ := packedCost {N}Ns {N}Cap
+def {N}InstX (k ia ib ic : ℕ) : ℕ := slot {N}Es 32 (((k * {m} + ia) * {m} + ib) * {m} + ic)
+"""
+    bounds = list(range(0, n, 500)) + [n]
+    nr = len(bounds) - 1
 
-{ranges}/-- Every node passes its checks ({n:,} nodes, checked in ranges of 500). -/
-theorem {name}All : ∀ i < {name}Len, NodeOK {name}Look {name}Len {name}Size {name}Cost {name}Cap i := by
+    def range_thm(c):
+        return (f'theorem {N}Range{c} : ∀ i, {bounds[c]} ≤ i → i < {bounds[c + 1]} →\n'
+                f'    NodeOK {N}Look {N}Len {N}Size {N}Cost {N}Cap i := by\n  decide +kernel\n')
+
+    def chain(names_bounds, last_hi, indent='  '):
+        out = ''
+        for nm, hi in names_bounds[:-1]:
+            out += f'{indent}by_cases h{hi} : i < {hi}\n{indent}· exact {nm} i (by omega) h{hi}\n'
+        out += f'{indent}exact {names_bounds[-1][0]} i (by omega) (by omega)\n'
+        return out
+
+    def span_thm(nm, lo, hi, parts):
+        # parts: list of (theorem name, its upper bound)
+        return (f'theorem {nm} : ∀ i, {lo} ≤ i → i < {hi} →\n'
+                f'    NodeOK {N}Look {N}Len {N}Size {N}Cost {N}Cap i := by\n'
+                f'  intro i h1 h2\n' + chain(parts, hi))
+
+    def inst_thm(k, ia):
+        return (f'theorem {N}Inst{k}_{ia} : ∀ ib < {m}, ∀ ic < {m},\n'
+                f'    InstOK {N}Look {N}Len {N}Cost {N}MenuIdx {N}InstX {k} {ia} ib ic := by\n'
+                f'  decide +kernel\n')
+
+    def inst_k_thm(k):
+        bullets = ''.join(f'  · exact {N}Inst{k}_{ia}\n' for ia in range(m))
+        return (f'theorem {N}InstK{k} : ∀ ia < {m}, ∀ ib < {m}, ∀ ic < {m},\n'
+                f'    InstOK {N}Look {N}Len {N}Cost {N}MenuIdx {N}InstX {k} ia ib ic := by\n'
+                f'  intro ia hia\n  interval_cases ia\n' + bullets)
+
+    menu_lean = ',\n    '.join(lean(f) for f in menu)
+    final = f"""/-- Every node passes its checks ({n:,} nodes). -/
+theorem {N}All : ∀ i < {N}Len, NodeOK {N}Look {N}Len {N}Size {N}Cost {N}Cap i := by
   intro i hi
-  have hl : {name}Len = {n} := rfl
+  have hl : {N}Len = {n} := rfl
   rw [hl] at hi
-{cases}
+@@ALLCHAIN@@
 /-- Every axiom instance from the menu is a node of cost 1. -/
-theorem {name}InstAll : ∀ (k : Fin 3), ∀ ia < {name}MenuIdx.length, ∀ ib < {name}MenuIdx.length,
-    ∀ ic < {name}MenuIdx.length, InstOK {name}Look {name}Len {name}Cost {name}MenuIdx {name}InstX k ia ib ic := by
-  decide +kernel
+theorem {N}InstAll : ∀ (k : Fin 3), ∀ ia < {N}MenuIdx.length, ∀ ib < {N}MenuIdx.length,
+    ∀ ic < {N}MenuIdx.length, InstOK {N}Look {N}Len {N}Cost {N}MenuIdx {N}InstX k ia ib ic := by
+  intro k
+  have hm : {N}MenuIdx.length = {m} := rfl
+  rw [hm]
+  fin_cases k
+  · exact {N}InstK0
+  · exact {N}InstK1
+  · exact {N}InstK2
 
 /-- **The certificate holds.** -/
-theorem {name}Cert : DagCert {name}Look {name}Len {name}Size {name}Cost {name}Cap {name}MenuIdx :=
-  DagCert.of_checks (packedLook_none {name}Ds {name}Per {name}Len) {name}All {name}InstAll
+theorem {N}Cert : DagCert {N}Look {N}Len {N}Size {N}Cost {N}Cap {N}MenuIdx :=
+  DagCert.of_checks (packedLook_none {N}Ns {N}Len) {N}All {N}InstAll
 
 /-- The menu: the building blocks of the deduction theorem's proof of `{title}`. -/
-def {name}Menu : List Form :=
+def {N}Menu : List Form :=
   [{menu_lean}]
 
-theorem {name}Menu_eq : {name}MenuIdx.map (denote {name}Look) = {name}Menu := by decide +kernel
+theorem {N}Menu_eq : {N}MenuIdx.map (denote {N}Look) = {N}Menu := by decide +kernel
 
-theorem {name}Target : denote {name}Look {name}TargetIdx = ({lean(target)}) ∧ {name}TargetIdx < {name}Len ∧
-    {name}Cost {name}TargetIdx = {size} := by decide +kernel
+theorem {N}Target : denote {N}Look {N}TargetIdx = ({lean(target)}) ∧ {N}TargetIdx < {N}Len ∧
+    {N}Cost {N}TargetIdx = {cap} := by decide +kernel
 
-/-- **`{title}` is optimal at size {size} over its building blocks**: every proof tree of
-`{title}` from the menu has size at least {size}. -/
-theorem {theorem} (n : ℕ) (h : MenuTree {name}Menu ({lean(target)}) n) : {size} ≤ n := by
-  rw [← {name}Menu_eq] at h
-  have := dag_lower_bound {name}Cert h
-  obtain ⟨h1, h2, h3⟩ := {name}Target
-  rw [← h1, fcost_eq {name}Cert h2, h3] at this
+/-- **`{title}` is optimal at size {cap} over its building blocks**: every proof tree of
+`{title}` from the menu has size at least {cap}. -/
+theorem {theorem} (n : ℕ) (h : MenuTree {N}Menu ({lean(target)}) n) : {cap} ≤ n := by
+  rw [← {N}Menu_eq] at h
+  have := dag_lower_bound {N}Cert h
+  obtain ⟨h1, h2, h3⟩ := {N}Target
+  rw [← h1, fcost_eq {N}Cert h2, h3] at this
   exact this
 
 end Ant
-'''
+"""
+    doc = f"""/-!
+# `{title}` needs a proof tree of size {cap} over its building blocks
+
+Generated by `tools/proof_search.py {problem_name}` (see the tool's `--dagcert-*` options). The
+menu is the {m} formulas that the deduction theorem's proof of `{title}` substitutes into the
+axioms. The certificate stores every formula once, as a node of a shared graph ({n:,} nodes),
+packed 64 bits per node into numbers of 500 nodes; Lean's kernel reads them with fast
+arithmetic on large numbers.
+
+**`{theorem}`**: every proof tree of `{title}` built from the menu has size at least {cap}, the
+size of the proof found by the search (`Lpl/ProofSearch.lean`): it is optimal over these
+building blocks.
+
+Standard axioms only.
+-/
+"""
+    if ranges_per_part == 0:
+        body = (''.join(range_thm(c) + '\n' for c in range(nr)) +
+                ''.join(inst_thm(k, ia) + '\n' for k in range(3) for ia in range(m)) +
+                ''.join(inst_k_thm(k) + '\n' for k in range(3)))
+        allchain = chain([(f'{N}Range{c}', bounds[c + 1]) for c in range(nr)], n)
+        return [('', 'import Lpl.DagCert\n\n' + doc + '\n' + preamble + '\n' + data + '\n' + body +
+                 final.replace('@@ALLCHAIN@@', allchain))]
+    files = [('Data', f'import Lpl.DagCert\n\n/-! Data of the certificate `{module}` (generated). -/\n\n'
+              + preamble + '\n' + data + '\nend Ant\n')]
+    spans = []
+    for p_, c0 in enumerate(range(0, nr, ranges_per_part)):
+        cs = list(range(c0, min(c0 + ranges_per_part, nr)))
+        lo, hi = bounds[cs[0]], bounds[cs[-1] + 1]
+        spans.append((f'{N}Span{p_}', hi))
+        txt = ''.join(range_thm(c) + '\n' for c in cs)
+        txt += span_thm(f'{N}Span{p_}', lo, hi, [(f'{N}Range{c}', bounds[c + 1]) for c in cs])
+        files.append((f'Nodes{p_:03d}', f'import {module}.Data\n\n/-! Node checks {lo}–{hi - 1} '
+                      f'(generated). -/\n\n' + preamble + '\n' + txt + '\nend Ant\n'))
+    for k in range(3):
+        for b0 in range(0, m, ias_per_part):
+            ias = list(range(b0, min(b0 + ias_per_part, m)))
+            txt = ''.join(inst_thm(k, ia) + '\n' for ia in ias)
+            files.append((f'Inst{k}_{b0:02d}', f'import {module}.Data\n\n/-! Instance checks, '
+                          f'schema {k}, first entries {ias[0]}–{ias[-1]} (generated). -/\n\n' +
+                          preamble + '\n' + txt + '\nend Ant\n'))
+    imports = '\n'.join(f'import {module}.{suf}' for suf, _ in files)
+    insts_k = ''.join(inst_k_thm(k) + '\n' for k in range(3))
+    allchain = chain(spans, n)
+    files.append(('', imports + '\n\n' + doc + '\n' + preamble + '\n' + insts_k +
+                  final.replace('@@ALLCHAIN@@', allchain)))
+    return files
 
 
 def main():
@@ -400,13 +456,32 @@ def main():
                     help='print a Lean cost table certifying optimality (small menus only)')
     ap.add_argument('--dagcert-lean', metavar='NAME',
                     help='print a complete Lean file certifying optimality (Lpl/DagCert.lean)')
-    ap.add_argument('--theorem', default='optimal', help='theorem name (with --dagcert-lean)')
-    ap.add_argument('--dagcert', metavar='NAME',
-                    help='print an optimality certificate on a shared graph of formulas, packed into numbers')
+    ap.add_argument('--dagcert-dir', nargs=2, metavar=('NAME', 'MODULE'),
+                    help='write a large certificate as a folder of Lean files under MODULE, '
+                         'e.g. LplCerts.Syllogism')
+    ap.add_argument('--ranges-per-part', type=int, default=20,
+                    help='node-check theorems (of 500 nodes) per file, with --dagcert-dir')
+    ap.add_argument('--ias-per-part', type=int, default=8,
+                    help='instance-check theorems per file, with --dagcert-dir')
+    ap.add_argument('--theorem', default='optimal', help='theorem name (with --dagcert-*)')
     args = ap.parse_args()
     target, menu, mech = problem(args.problem)
     if args.dagcert_lean:
-        print(dag_lean_file(args.dagcert_lean, args.problem, target, menu, args.theorem), end='')
+        files = dag_files(args.dagcert_lean, args.problem, target, menu, args.theorem, '')
+        print(files[0][1], end='')
+        return
+    if args.dagcert_dir:
+        name, module = args.dagcert_dir
+        root = module.replace('.', '/')
+        files = dag_files(name, args.problem, target, menu, args.theorem, module,
+                          args.ranges_per_part, args.ias_per_part)
+        import os
+        os.makedirs(root, exist_ok=True)
+        for suf, content in files:
+            path = f'{root}/{suf}.lean' if suf else f'{root}.lean'
+            with open(path, 'w') as fh:
+                fh.write(content)
+            print(path)
         return
     size, how, stats = search(target, menu)
     print(f'target: {show(target)}')
@@ -425,9 +500,6 @@ def main():
     if args.lean:
         print('\n-- Lean (Lpl/Hilbert.lean `checkDeriv`):')
         print(lean_derivation(lines))
-    if args.dagcert:
-        print(dag_certificate(args.dagcert, target, menu))
-        return
     if args.cert:
         _, _, _, cost, universe = search(target, menu, full=True)
         big = 99      # cost for formulas of the universe that are not derivable
