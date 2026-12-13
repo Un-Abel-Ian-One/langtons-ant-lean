@@ -33,7 +33,10 @@ computers can decide. Starting from the definition of the ant, it proves:
   (`soundness`, `idDeriv_checks`, `provable_id`); and the ant checks derivations of `A → A`,
   where collapsing the checker leaves a single proof (`ant_checks_derivations`, `skel_collapse`);
   the deduction theorem holds, and yields new lemmas such as hypothetical syllogism and double
-  negation (`deduction`, `hyp_syllogism`, `dn_elim`, `dn_intro`);
+  negation (`deduction`, `hyp_syllogism`, `dn_elim`, `dn_intro`); a shortest-proof search
+  (Knuth's generalisation of Dijkstra) optimises those proofs, for instance hypothetical
+  syllogism from 161 lines to 15, and Lean checks the results (`syllogismOpt_checks`,
+  `id_optimal`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -740,9 +743,52 @@ the classic derivation. That gives 15 bits, 32,768 candidate derivations.
 
   By soundness each is a tautology (`new_lemmas_tautologies`).
 
+## Shortest proofs: search and certificates
+
+`tools/proof_search.py` and `Lpl/ProofSearch.lean`, standard axioms only.
+
+**The search.** Allowing any formulas makes the space of proofs infinite, so a search runs over
+a **menu** of building blocks, the formulas substituted into the axiom schemas. Given a menu,
+everything derivable lies in a finite universe: the axiom instances and their right-hand sides,
+since modus ponens only ever produces the conclusion of an implication already present. Over
+that universe the tool runs Knuth's generalisation of Dijkstra's algorithm (D. E. Knuth, *A
+generalization of Dijkstra's algorithm*, Information Processing Letters 6, 1977). A proof is a
+tree, not a path, because modus ponens joins two sub-proofs, so a step costs 1 plus the costs of
+its premises. The result is a proof of minimum size among those built from the menu.
+
+Menus can be harvested from the proof the deduction theorem produces mechanically, so the search
+**optimises** that proof:
+
+| lemma | deduction-theorem proof | shortest over its building blocks |
+|---|---|---|
+| `A → A` (menu `A`, `A → A`) | | 5 lines |
+| `¬¬A → A` | 26 lines | 20 lines |
+| `A → ¬¬A` | 28 lines | 22 lines |
+| `(A → B) → ((B → C) → (A → C))` | 161 lines | 15 lines |
+
+```sh
+python3 tools/proof_search.py syllogism --lean     # the proof, and its Lean derivation
+```
+
+**Lean checks the results.** `dnElimOpt_checks`, `dnIntroOpt_checks` and `syllogismOpt_checks`:
+the derivation checker accepts the three optimised proofs (by `decide`).
+
+**Optimality certificates.** `MenuTree menu f n` is a proof tree of size `n` for `f` built from
+the menu. **`cert_lower_bound`**: a cost table over a universe closed under conclusions, giving
+every axiom instance cost at most 1 and satisfying Knuth's inequality
+`cost q ≤ cost p + cost (p → q) + 1`, bounds the size of every such proof tree from below; the
+conditions (`CostCert`) are a finite check. **`id_optimal`**: the tool's 26-formula table for
+`A → A` passes the check, so every proof of `A → A` from the menu `A, A → A` has size at least
+5, and the classic proof has size 5. The other optima are found by the search but not
+certified: their universes have about 4,000, 5,000 and 500,000 formulas.
+
+"Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
+shortest proofs is computationally hard in general.
+
 ## Experiments (Python, in `tools/`)
 
-These are explorations, not proofs. They concern the highway conjecture, which remains open.
+These are explorations, not proofs. Most concern the highway conjecture, which remains open.
+(`tools/proof_search.py`, the shortest-proof search, is described in its own section above.)
 
 * `trail_crossing.py`, `conveyor_experiments.py`, `conveyor_map.py`: a highway that hits an old
   highway trail at a right angle is carried quickly back to the trail's start and leaves in the
