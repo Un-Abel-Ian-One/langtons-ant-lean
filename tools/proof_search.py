@@ -223,6 +223,82 @@ def lean_derivation(lines):
     return '[' + ',\n'.join(out).lstrip() + ']'
 
 
+def dag_certificate(name, target, menu):
+    """An optimality certificate on a shared graph of formulas (Lpl/DagCert.lean): numbered nodes
+    (a variable, ¬ of an earlier node, or an implication between earlier nodes), each formula
+    once, ordered by the key (size, kind, children); the cost of every node (the cap, the
+    target's cost, for formulas that are not cheaper than the target); and the node of every
+    axiom instance from the menu. Everything is packed into two large numbers (64 bits per node,
+    16 bits per instance), which Lean's kernel reads with fast arithmetic."""
+    _, _, _, cost, _ = search(target, menu, full=True)
+    cap = cost[target]
+    roots = [f for f, c in cost.items() if c < cap] + list(menu) + [target]
+    insts = {}
+    for k, kname in enumerate(['K', 'S', 'CP']):
+        for ia, a in enumerate(menu):
+            for ib, b in enumerate(menu):
+                for ic, c in enumerate(menu):
+                    insts[(k, ia, ib, ic)] = instance(kname, a, b, c)
+    roots += list(insts.values())
+    allf = set()
+
+    def collect(f):
+        if f in allf:
+            return
+        allf.add(f)
+        for g in f[1:] if f[0] != 'v' else []:
+            collect(g)
+
+    for f in roots:
+        collect(f)
+
+    def size(f):
+        return 1 if f[0] == 'v' else 1 + sum(size(g) for g in f[1:])
+
+    index, nodes = {}, []
+    for sz in sorted({size(f) for f in allf}):
+        level = []
+        for f in allf:
+            if size(f) != sz:
+                continue
+            if f[0] == 'v':
+                key = (0, f[1], 0)
+            elif f[0] == 'not':
+                key = (1, index[f[1]], 0)
+            else:
+                key = (2, index[f[1]], index[f[2]])
+            level.append((key, f))
+        for key, f in sorted(level):
+            index[f] = len(nodes)
+            nodes.append((key, f, sz))
+
+    n, m = len(nodes), len(menu)
+    assert n < 65536 and max(nd[2] for nd in nodes) < 256 and cap < 256
+    per = 500
+    Ds = []
+    for start in range(0, n, per):
+        D = 0
+        for i in range(start, min(start + per, n)):
+            (tag, j, k), f, sz = nodes[i]
+            c = min(cost.get(f, cap), cap)
+            D |= (tag | (j << 2) | (k << 18) | (sz << 34) | (c << 42)) << (64 * (i - start))
+        Ds.append(D)
+    E = 0
+    for (k, ia, ib, ic), f in insts.items():
+        E |= index[f] << (16 * (((k * m + ia) * m + ib) * m + ic))
+    out = [f'-- graph certificate for {show(target)}: cap {cap}, {n} nodes, menu of {m}', '']
+    out.append(f'/-- The graph, packed: 64 bits per node, {per} nodes per number. -/\n'
+               f'def {name}Ds : List ℕ :=\n  [' + ',\n   '.join(hex(D) for D in Ds) + ']')
+    out.append(f'def {name}Per : ℕ := {per}')
+    out.append(f'def {name}Len : ℕ := {n}')
+    out.append(f'def {name}Cap : ℕ := {cap}')
+    out.append(f'def {name}MenuIdx : List ℕ := [' + ', '.join(str(index[x]) for x in menu) + ']')
+    out.append(f'/-- The node of each axiom instance, packed: 16 bits per (schema, a, b, c). -/\n'
+               f'def {name}E : ℕ :=\n  {hex(E)}')
+    out.append(f'def {name}TargetIdx : ℕ := {index[target]}')
+    return '\n'.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -230,6 +306,8 @@ def main():
     ap.add_argument('--lean', action='store_true', help='print the proof as a Lean derivation')
     ap.add_argument('--cert', action='store_true',
                     help='print a Lean cost table certifying optimality (small menus only)')
+    ap.add_argument('--dagcert', metavar='NAME',
+                    help='print an optimality certificate on a shared graph of formulas, packed into numbers')
     args = ap.parse_args()
     target, menu, mech = problem(args.problem)
     size, how, stats = search(target, menu)
@@ -249,6 +327,9 @@ def main():
     if args.lean:
         print('\n-- Lean (Lpl/Hilbert.lean `checkDeriv`):')
         print(lean_derivation(lines))
+    if args.dagcert:
+        print(dag_certificate(args.dagcert, target, menu))
+        return
     if args.cert:
         _, _, _, cost, universe = search(target, menu, full=True)
         big = 99      # cost for formulas of the universe that are not derivable

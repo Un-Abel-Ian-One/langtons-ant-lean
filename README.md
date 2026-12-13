@@ -779,8 +779,22 @@ every axiom instance cost at most 1 and satisfying Knuth's inequality
 `cost q ≤ cost p + cost (p → q) + 1`, bounds the size of every such proof tree from below; the
 conditions (`CostCert`) are a finite check. **`id_optimal`**: the tool's 26-formula table for
 `A → A` passes the check, so every proof of `A → A` from the menu `A, A → A` has size at least
-5, and the classic proof has size 5. The other optima are found by the search but not
-certified: their universes have about 4,000, 5,000 and 500,000 formulas.
+5, and the classic proof has size 5.
+
+**Larger certificates** (`Lpl/DagCert.lean`, `Lpl/DnElimCert.lean`). Writing every formula of a
+certificate out in full exhausts the memory of a small machine: just reading a 2,271-formula
+table into Lean took about 2.4 GB. So the certificate stores formulas the way the search does,
+as a **shared graph**: each node is a variable, `¬` of an earlier node, or an implication between
+two earlier nodes, and every subformula appears once. Only formulas cheaper than the target need
+costs; every other formula costs the cap. The nodes are kept strictly increasing in a key (size,
+kind, children), which proves that no formula appears twice (`denote_inj`), and
+**`dag_lower_bound`** turns the conditions into a lower bound on every proof tree. The graph is
+packed 64 bits per node into a few large numbers, which Lean's kernel reads with fast arithmetic
+on large numbers (`python3 tools/proof_search.py dn_elim --dagcert dn` produces the data).
+**`dnElim_optimal`**: for `¬¬A → A` (5,439 nodes, checked in under a minute), every proof tree
+built from the menu has size at least 21, so the search's 20-line proof, which uses one line
+twice, is optimal over its building blocks. `A → ¬¬A` and the syllogism are found by the search
+but not yet certified; the syllogism's universe has about 500,000 formulas.
 
 "Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
 shortest proofs is computationally hard in general.
