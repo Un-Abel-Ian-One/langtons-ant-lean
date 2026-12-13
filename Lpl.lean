@@ -39,3 +39,5 @@ import Lpl.ProofTypeCount
 import Lpl.ProofTag
 import Lpl.TurnCount
 import Lpl.Composition
+import Lpl.Collapse
+import Lpl.Collapse2

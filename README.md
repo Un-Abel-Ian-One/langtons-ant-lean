@@ -20,7 +20,11 @@ computers can decide. Starting from the definition of the ant, it proves:
   the number of turns is the number of true facts the checker consults, plus at most one
   correction (`turns_formula`); and a route's element of G is the ordered product of its
   pieces' elements, which in G′ depend only on each piece's number of turns
-  (`finalHead_append`, `pi_finalHead_append`);
+  (`finalHead_append`, `pi_finalHead_append`); collapsing a checker's redundant tests gives a
+  canonical checker for each reading order, and the resolution checker is already collapsed, so
+  78 is the canonical count for reading its bits in order (`collapse_canonical`,
+  `resolution_canonical`); and collapsing each piece of a path to its G′ factor, one of 8
+  symbols, keeps the verdict (`verdict_of_collapse2`);
 * the classic highway's walk through one period visits exactly half of G′: the 16 elements
   of the image of the even motions, a subgroup whose lift back to G is the even motions
   (`classic_visits`, `card_K'`, `comap_K'`);
@@ -565,6 +569,47 @@ and turns, and its element of G is their ordered product.
 
 In G the factors do depend on the distances, which carry where each turn happens. That is why G
 tells all 78 resolution proof types apart while G′ sees only 3.
+
+## Collapsing a checker's logic
+
+`Lpl/Collapse.lean`, standard axioms only. A test whose two branches do the same thing cannot
+affect the verdict. On the ant's path it is a switch cell where turning or not makes no
+difference to the answer. `BTree.collapse` removes every such test, bottom-up.
+
+* **`eval_collapse`**: collapsing preserves the verdict on every input. **`collapse_idem`**:
+  collapsing again changes nothing. **`leafCount_collapse_le`**: it never adds leaves, so never
+  adds proof types.
+* **`collapse_canonical`**: for a fixed reading order (variables tested in increasing order on
+  every branch), two checkers that agree on every input collapse to the **same** tree. After
+  collapsing, the tree and its number of leaves belong to the logic, not to how the checker was
+  built (`canonical`, proved by induction on the two trees together).
+* **`resTree_collapsed`**, **`resolution_canonical`**: the compact resolution checker is already
+  collapsed, and every checker for the same function that reads the bits in order 0, 1, …, 20
+  collapses to it and has at least its 78 leaves. So 78 is the canonical number of proof types
+  for that reading order.
+* **`order_matters`**: the reading order does change the collapsed tree. For the multiplexer
+  "if `a` then `b` else `c`", reading `a` first gives 4 leaves, and reading `c` first gives 6.
+  For the resolution checker, a computation (not a theorem) finds 76 leaves when the bits are
+  read in reverse, and between 56 and 80 over 3,000 random orders. An order-free count would be
+  the minimum over all reading orders.
+
+## Collapsing a path to its G′ factors
+
+`Lpl/Collapse2.lean`, standard axioms only. Split a route into consecutive pieces, one per
+component of a checker for instance, and replace each piece by its G′ factor (`collapse2`).
+
+* **`pi_stairElt_flatten`**, **`tag_eq_collapse2`**: however the route is split, the collapsed
+  pieces multiply, in order, to the route's G′ tag.
+* **`pieceTag_mod_four`**: four turns in a row cancel in G′ (`four_turns`), so a piece's factor
+  depends only on its entry direction and its number of turns mod 4. There are just 8 collapsed
+  components (`pieceTag_values`).
+* **`collapse2_mod`**: a whole path collapses to the list of its pieces' turn counts mod 4.
+* **`verdict_of_collapse2`**: the collapsed path still determines the verdict, for every compiled
+  checker and every way of splitting its route.
+
+This is the coarsest collapse that keeps the answer: each component of a checker becomes one of
+8 symbols (entry direction, turns mod 4), and the verdict is read off their product. Everything
+about where the turns happen, which is what tells proof types apart, is discarded.
 
 ## Experiments (Python, in `tools/`)
 
