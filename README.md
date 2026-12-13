@@ -746,7 +746,7 @@ the classic derivation. That gives 15 bits, 32,768 candidate derivations.
 ## Towards completeness: four more lemmas
 
 `Lpl/HilbertLemmas.lean`, standard axioms only. Soundness says every provable formula is a
-tautology. The converse, **completeness**, is the next goal: every tautology built from `→` and
+tautology. The converse, **completeness**, is proved in the next section: every tautology built from `→` and
 `¬` is provable. Kalmár's proof of it needs seven lemmas. `dn_elim`, `dn_intro` and the axiom
 CP are three; here are the other four, for all formulas `A`, `B`:
 
@@ -757,6 +757,32 @@ CP are three; here are the other four, for all formulas `A`, `B`:
 
 Each is found by reasoning from assumptions and discharging them with the deduction theorem,
 and by soundness each is a tautology (`kalmar_lemmas_tautologies`).
+
+## Completeness: provable = tautology
+
+`Lpl/Kalmar.lean`, standard axioms only, following Kalmár's proof (see E. Mendelson,
+*Introduction to Mathematical Logic*, §1.4). `Form.ImpNeg f` says `f` uses only variables, `¬`
+and `→`. Under a truth assignment `x`, `f.signed x` is `f` if `f` is true and `¬f` if it is false;
+the **literal** of a variable is the variable signed this way, `p` or `¬p`.
+
+* **`kalmar`** (Kalmár's lemma): from any assumptions that include the literals of `f`'s
+  variables, `f.signed x` can be derived. Each row of the truth table becomes a derivation. The
+  proof is an induction on `f`, and the four lemmas above, with `dn_intro` and K, are exactly
+  its cases.
+* **`eliminate`**: a variable can be dropped from the assumptions when the conclusion follows
+  from it and from its negation (proof by cases, `imp_cases`).
+* **`completeness`**: so a tautology, derivable from the literals of every row, is derivable
+  from none of them: it is provable. With soundness:
+
+  **`provable_iff_tautology`**: for a formula built from `→` and `¬`, `Provable f` holds
+  exactly when `f` is true under every assignment.
+* **`Provable.subst`**: substituting formulas into a provable formula keeps it provable, so
+  (**`completeness_subst`**) every substitution instance of such a tautology is provable, even
+  when the substituted formulas use `∧` and `∨`. For example **`peirce`**:
+  `⊢ ((A → B) → A) → A` for all formulas `A`, `B`, with no derivation written by hand.
+
+Formulas whose own connectives include `∧` or `∨`, such as `A ∨ ¬A`, are outside the system's
+language, and the axioms K, S and CP say nothing about them.
 
 ## Shortest proofs: search and certificates
 

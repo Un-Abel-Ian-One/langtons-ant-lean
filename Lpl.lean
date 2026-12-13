@@ -47,4 +47,5 @@ import Lpl.Hilbert
 import Lpl.DerivChecker
 import Lpl.Deduction
 import Lpl.HilbertLemmas
+import Lpl.Kalmar
 import Lpl.ProofSearch
