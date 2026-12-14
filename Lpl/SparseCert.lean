@@ -19,9 +19,10 @@ made finite by the shape of proofs:
 * So a step `p, p → q ⊢ q` has `p → q` on the spine of an instance, and for a given `q` there are
   few possibilities: `q` a menu formula; `q = b → a` (K); `q = a → c` or `(a → b) → (a → c)` (S);
   `q = a → b` (CP), for menu formulas `a, b, c`; or `p → q` on the spine of a menu formula.
-  `PairsOK` checks Knuth's inequality `val q ≤ val p + val (p → q) + 1` in each case; the nodes
-  of `p` and `p → q` are found by `find` and checked to be the right ones, so `find` needs no
-  proof (`packedFind` is a binary search over the sorted nodes).
+  `PairsOK` checks Knuth's inequality `val q ≤ val p + val (p → q) + 1` in each case. Every
+  value is at least 1, so when `val q ≤ val p + 2` the step needs no node for `p → q`;
+  otherwise the nodes of `p` and `p → q` are found by `find` and checked to be the right ones,
+  so `find` needs no proof (`hashedFind` looks them up in a hash table).
 * A node of value 2 or more must not be an axiom instance (`IsK`, `IsS`, `IsCP`).
 
 **`sparse_lower_bound`**: under these conditions every proof tree from the menu has size at least
@@ -235,10 +236,10 @@ theorem gval_of_none {f : Form} (h : ¬ ∃ i, i < len ∧ denote look i = f) :
 
 /-! ## The checks -/
 
-/-- Node `find p q` is `p → q`, and Knuth's inequality holds for `q` with premises `p` and
-`p → q`. -/
+/-- Knuth's inequality for `q` with premises `p` and `p → q`: either it holds whatever the value
+of `p → q` (at least 1), or node `find p q` is `p → q` and it holds with its value. -/
 def PairOK (look : ℕ → Option Node) (val : ℕ → ℕ) (find : ℕ → ℕ → ℕ) (p q : ℕ) : Prop :=
-  look (find p q) = some (.imp p q) ∧ val q ≤ val p + val (find p q) + 1
+  val q ≤ val p + 2 ∨ (look (find p q) = some (.imp p q) ∧ val q ≤ val p + val (find p q) + 1)
 
 instance {look : ℕ → Option Node} {val : ℕ → ℕ} {find : ℕ → ℕ → ℕ} {p q : ℕ} :
     Decidable (PairOK look val find p q) := by
@@ -354,6 +355,7 @@ def spineOK (look : ℕ → Option Node) (val : ℕ → ℕ) : ℕ → ℕ → B
 structure SparseCert (look : ℕ → Option Node) (len : ℕ) (size val : ℕ → ℕ) (menu : List ℕ)
     (find : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) : Prop extends GraphOK look len size where
   menu_lt : ∀ m ∈ menu, m < len
+  val_pos : ∀ i < len, 1 ≤ val i
   not_inst : ∀ i < len, 2 ≤ val i → ¬ IsK look menu i ∧ ¬ IsS look menu i ∧ ¬ IsCP look menu i
   pairs : ∀ i < len, 4 ≤ val i → PairsOK look val menu find fneg i
   spine : ∀ m ∈ menu, spineOK look val len m = true
@@ -373,15 +375,26 @@ theorem SparseCert.node_mem (hc : SparseCert look len size val menu find fneg) {
   obtain ⟨m, hm, hml, he⟩ := hc.mem_menu h
   rwa [hc.inj hi hml he.symm]
 
+/-- Every formula has value at least 1. -/
+theorem SparseCert.one_le_gval (hc : SparseCert look len size val menu find fneg) (f : Form) :
+    1 ≤ gval look len val f := by
+  unfold gval
+  split
+  · rename_i h; exact hc.val_pos _ (Nat.find_spec h).1
+  · exact le_rfl
+
 /-- From a passing `PairOK`: the inequality for the formulas. -/
 theorem SparseCert.of_pair (hc : SparseCert look len size val menu find fneg) {p q : ℕ}
-    (h : PairOK look val find p q) :
+    (hp : p < len) (h : PairOK look val find p q) :
     val q ≤ gval look len val (denote look p) +
       gval look len val (.imp (denote look p) (denote look q)) + 1 := by
-  obtain ⟨hx, hv⟩ := h
-  obtain ⟨hd, hp, hq⟩ := hc.denote_of_imp hx
-  rw [← hd, gval_eq hc.toGraphOK (hc.lt_of_some hx), gval_eq hc.toGraphOK hp]
-  exact hv
+  rw [gval_eq hc.toGraphOK hp]
+  rcases h with h | ⟨hx, hv⟩
+  · have := hc.one_le_gval (.imp (denote look p) (denote look q))
+    omega
+  · obtain ⟨hd, -, -⟩ := hc.denote_of_imp hx
+    rw [← hd, gval_eq hc.toGraphOK (hc.lt_of_some hx)]
+    exact hv
 
 /-- Along the spine of a node: a step whose major premise is on it satisfies the inequality. -/
 theorem SparseCert.spine_step (hc : SparseCert look len size val menu find fneg) :
@@ -487,9 +500,9 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
       obtain ⟨mb, hmb, hmbl, rfl⟩ := hc.mem_menu hB
       obtain ⟨mc, hmc, hmcl, rfl⟩ := hc.mem_menu hC
       -- a node for `p` with a passing `PairOK` gives the inequality
-      have fin : ∀ pn, denote look pn = p → PairOK look val find pn iq →
+      have fin : ∀ pn, pn < len → denote look pn = p → PairOK look val find pn iq →
           val iq ≤ gval look len val p + gval look len val (.imp p (denote look iq)) + 1 := by
-        rintro pn rfl hpn; exact hc.of_pair hpn
+        rintro pn hpn rfl hpair; exact hc.of_pair hpn hpair
       -- `q` a menu formula
       have menuq : ∀ mm ∈ menu, denote look mm = denote look iq → ∀ mp' ∈ menu,
           denote look mp' = p →
@@ -497,7 +510,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
         intro mm hmm hmq mp' hmp' hpe
         have e := hg.inj (hc.menu_lt mm hmm) hiq hmq
         subst e
-        exact fin mp' hpe (hpo.1 hmm mp' hmp')
+        exact fin mp' (hc.menu_lt mp' hmp') hpe (hpo.1 hmm mp' hmp')
       -- a step on the spine of a menu formula
       have spine : ∀ x ∈ menu, OnSpine (.imp p (denote look iq)) (denote look x) →
           val iq ≤ gval look len val p + gval look len val (.imp p (denote look iq)) + 1 :=
@@ -515,7 +528,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
           subst eu ew
           have h2 := hpo.2
           simp only [hl] at h2
-          exact fin w hpA.symm (h2.1 hmb hma).1
+          exact fin w hwl hpA.symm (h2.1 hmb hma).1
         · rcases hsp.cases_imp with he | hsp
           · -- p = b, q = a
             injection he with hpB hqA
@@ -539,7 +552,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
           have hS : SPair look val menu find iq ma mb mc := by
             exact h2.2 trivial
           obtain ⟨ht, hpn, hpair⟩ := hS hma hmb hmc
-          refine fin _ ?_ hpair
+          refine fin _ (hg.lt_of_some hpn) ?_ hpair
           rw [(hg.denote_of_imp hpn).1, (hg.denote_of_imp ht).1, hp']
         · rcases hsp.cases_imp with he | hsp
           · -- p = a → b, q = a → c
@@ -551,7 +564,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
             have h2 := hpo.2
             simp only [hl] at h2
             obtain ⟨hfl, hpair⟩ := (h2.1 hma hmc).2.1 mb hmb
-            refine fin _ ?_ hpair
+            refine fin _ (hg.lt_of_some hfl) ?_ hpair
             rw [(hg.denote_of_imp hfl).1, hp']
           · rcases hsp.cases_imp with he | hsp
             · -- p = a, q = c
@@ -572,7 +585,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
           have h2 := hpo.2
           simp only [hl] at h2
           obtain ⟨hnw, hnu, hfl, hpair⟩ := (h2.1 hma hmb).2.2
-          refine fin _ ?_ hpair
+          refine fin _ (hg.lt_of_some hfl) ?_ hpair
           rw [(hg.denote_of_imp hfl).1, (hg.denote_of_neg hnw).1, (hg.denote_of_neg hnu).1, hp']
         · rcases hsp.cases_imp with he | hsp
           · -- p = a, q = b
@@ -586,7 +599,7 @@ theorem sparse_lower_bound (hc : SparseCert look len size val menu find fneg) {f
 /-- Everything required of one node. -/
 def SNodeOK (look : ℕ → Option Node) (len : ℕ) (size val : ℕ → ℕ) (menu : List ℕ)
     (find : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (i : ℕ) : Prop :=
-  NodeWF look i ∧ SizeOK look size i ∧
+  1 ≤ val i ∧ NodeWF look i ∧ SizeOK look size i ∧
     (i + 1 < len → KeyLt (nodeKey look size i) (nodeKey look size (i + 1))) ∧
     (2 ≤ val i → ¬ IsK look menu i ∧ ¬ IsS look menu i ∧ ¬ IsCP look menu i) ∧
     (4 ≤ val i → PairsOK look val menu find fneg i)
@@ -602,12 +615,13 @@ theorem SparseCert.of_checks (hnone : ∀ i, len ≤ i → look i = none)
     (hmenu : ∀ m ∈ menu, m < len ∧ spineOK look val len m = true) :
     SparseCert look len size val menu find fneg where
   none_ge := hnone
-  wf i hi := (hall i hi).1
-  size_ok i hi := (hall i hi).2.1
-  sorted i hi := (hall i (by omega)).2.2.1 hi
+  val_pos i hi := (hall i hi).1
+  wf i hi := (hall i hi).2.1
+  size_ok i hi := (hall i hi).2.2.1
+  sorted i hi := (hall i (by omega)).2.2.2.1 hi
   menu_lt m hm := (hmenu m hm).1
-  not_inst i hi := (hall i hi).2.2.2.1
-  pairs i hi := (hall i hi).2.2.2.2
+  not_inst i hi := (hall i hi).2.2.2.2.1
+  pairs i hi := (hall i hi).2.2.2.2.2
   spine m hm := (hmenu m hm).2
 
 /-- **The optimality theorem from a certificate**: every proof tree of the formula of node `t`
@@ -683,16 +697,17 @@ def hprobe (Hs : List (List ℕ)) (P : ℕ) (look : ℕ → Option Node) (nd : N
     let x := fslot Hs 22 (h % P)
     if look x = some nd then x else hprobe Hs P look nd fuel (h + 1)
 
-/-- Where the search for `j → k` and for `¬j` starts. -/
-def hashImp (j k : ℕ) : ℕ := j * 40503 + k * 65599 + 1
-def hashNeg (j : ℕ) : ℕ := j * 40503 + 7
+/-- Where the search for `j → k` and for `¬j` starts: the indices mixed by multiplying with
+large odd constants and keeping middle bits, so that nearby indices spread out. -/
+def hashImp (j k : ℕ) : ℕ := ((j * 2654435761 + k * 40503 + 1) * 2246822519) >>> 17
+def hashNeg (j : ℕ) : ℕ := ((j * 2654435761 + 7) * 2246822519) >>> 17
 
 /-- The node `j → k`, from the hash table. -/
 def hashedFind (Ns Hs : List (List ℕ)) (len P j k : ℕ) : ℕ :=
-  hprobe Hs P (spLook Ns len) (.imp j k) 32 (hashImp j k)
+  hprobe Hs P (spLook Ns len) (.imp j k) 64 (hashImp j k)
 
 /-- The node `¬j`, from the hash table. -/
 def hashedFneg (Ns Hs : List (List ℕ)) (len P j : ℕ) : ℕ :=
-  hprobe Hs P (spLook Ns len) (.neg j) 32 (hashNeg j)
+  hprobe Hs P (spLook Ns len) (.neg j) 64 (hashNeg j)
 
 end Ant

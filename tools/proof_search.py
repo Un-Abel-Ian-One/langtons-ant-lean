@@ -690,7 +690,7 @@ def sparse_table(target, menu):
     values onto premises, never above their true cost (so the result is always satisfiable).
     Returns (N, values)."""
     N, _, _, cost, universe = search(target, menu, full=True)
-    cap = lambda f: cost.get(f, N)
+    cap = lambda f: min(cost.get(f, N), N)        # a value never needs to exceed N
     cons = {}
     for g in universe:
         if g[0] == 'imp':
@@ -722,6 +722,30 @@ def sparse_table(target, menu):
                 if need == 0:
                     break
             assert need == 0, 'no valid values'
+    # Lower each value as far as the steps where it is a premise allow, until nothing changes:
+    # the greedy pass can raise a premise that a later raise of its partner makes unnecessary.
+    prem = {}
+    for q in r:
+        for s in cons.get(q, []):
+            prem.setdefault(s[1], []).append((q, s))
+            prem.setdefault(s, []).append((q, s[1]))
+    changed = True
+    while changed:
+        changed = False
+        for x in sorted((x for x in r if x != target), key=lambda x: (r[x], show(x))):
+            need = 1
+            for q, other in prem.get(x, []):
+                if R(q) >= 4:
+                    need = max(need, R(q) - 1 - R(other))
+            if need < r[x]:
+                if need <= 1:
+                    del r[x]
+                else:
+                    r[x] = need
+                changed = True
+    for q, v in r.items():
+        if v >= 4:
+            assert all(R(s[1]) + R(s) + 1 >= v for s in cons.get(q, []))
     return N, r
 
 
@@ -730,23 +754,35 @@ def sparse_graph(target, menu):
     formula that a check of `PairsOK` looks up, with their subformulas, sorted by key."""
     N, r = sparse_table(target, menu)
     mset = set(menu)
+    R = lambda f: r.get(f, 1)
     roots = set(r) | mset | {target}
+
+    def major(p, q):
+        """The node p → q is looked up only when val q > val p + 2 (`PairOK`)."""
+        if R(q) > R(p) + 2:
+            roots.add(I(p, q))
+
     for q, v in r.items():
         if v < 4:
             continue
         if q in mset:
-            roots.update(I(m, q) for m in menu)
+            for m in menu:
+                major(m, q)
         if q[0] == 'imp':
             u, w = q[1], q[2]
             if u in mset and w in mset:
-                roots.add(I(w, q))
+                major(w, q)
                 for b in menu:
-                    roots.update((I(u, b), I(I(u, b), q)))
-                roots.add(I(I(N_(w), N_(u)), q))
+                    roots.add(I(u, b))
+                    major(I(u, b), q)
+                nn = I(N_(w), N_(u))
+                roots.add(nn)
+                major(nn, q)
             if u[0] == 'imp' and w[0] == 'imp' and u[1] == w[1] and \
                     {u[1], u[2], w[2]} <= mset:
                 a, b, c = u[1], u[2], w[2]
-                roots.add(I(I(a, I(b, c)), q))
+                roots.add(I(a, I(b, c)))
+                major(I(a, I(b, c)), q)
     allf, stack = set(), list(roots)
     while stack:
         f = stack.pop()
@@ -783,21 +819,21 @@ def sparse_graph(target, menu):
 N_ = N      # the formula constructor ¬, under a name free for local use
 
 
-HASH_FUEL = 32
+HASH_FUEL = 64
 
 
 def hash_imp(j, k):
-    return j * 40503 + k * 65599 + 1
+    return (j * 2654435761 + k * 40503 + 1) * 2246822519 >> 17
 
 
 def hash_neg(j):
-    return j * 40503 + 7
+    return (j * 2654435761 + 7) * 2246822519 >> 17
 
 
 def build_hash(nodes, keys):
     """The hash table of Lpl/SparseCert.lean (`hprobe`): the node indices of the looked-up
     `j → k` and `¬j`, by linear probing. Returns (P, slots)."""
-    P = 2 * len(keys) + 1
+    P = 3 * len(keys) + 1
     slots = [0] * P
     used = [False] * P
     for kind, j, k in sorted(keys):
@@ -859,6 +895,8 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
     imp = lambda i: look[i] if look[i][0] == 2 else None
 
     def pair(p, q):
+        if val[q] <= val[p] + 2:
+            return True
         x = find(p, q)
         return look[x] == (2, p, q) and val[q] <= val[p] + val[x] + 1
 
@@ -883,6 +921,7 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
         return False
 
     for i in range(len(nodes)):
+        assert val[i] >= 1
         if i + 1 < len(nodes):
             assert key(i) < key(i + 1)
         if val[i] >= 2:

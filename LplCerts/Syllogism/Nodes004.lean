@@ -1,6 +1,6 @@
 import LplCerts.Syllogism.Data
 
-/-! Node checks 40000–49999 (generated). -/
+/-! Node checks 40000–46863 (generated). -/
 
 set_option linter.style.longLine false
 
@@ -74,42 +74,12 @@ theorem syRange92 : ∀ i, 46000 ≤ i → i < 46500 →
   forall_of_allR (by decide +kernel :
     allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 46000 500 = true)
 
-theorem syRange93 : ∀ i, 46500 ≤ i → i < 47000 →
+theorem syRange93 : ∀ i, 46500 ≤ i → i < 46864 →
     SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
   forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 46500 500 = true)
+    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 46500 364 = true)
 
-theorem syRange94 : ∀ i, 47000 ≤ i → i < 47500 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 47000 500 = true)
-
-theorem syRange95 : ∀ i, 47500 ≤ i → i < 48000 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 47500 500 = true)
-
-theorem syRange96 : ∀ i, 48000 ≤ i → i < 48500 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 48000 500 = true)
-
-theorem syRange97 : ∀ i, 48500 ≤ i → i < 49000 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 48500 500 = true)
-
-theorem syRange98 : ∀ i, 49000 ≤ i → i < 49500 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 49000 500 = true)
-
-theorem syRange99 : ∀ i, 49500 ≤ i → i < 50000 →
-    SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i)) 49500 500 = true)
-
-theorem sySpan4 : ∀ i, 40000 ≤ i → i < 50000 →
+theorem sySpan4 : ∀ i, 40000 ≤ i → i < 46864 →
     SNodeOK syLook syLen sySize syVal syMenuIdx syFind syFneg i := by
   intro i h1 h2
   by_cases h40500 : i < 40500
@@ -138,18 +108,6 @@ theorem sySpan4 : ∀ i, 40000 ≤ i → i < 50000 →
   · exact syRange91 i (by omega) h46000
   by_cases h46500 : i < 46500
   · exact syRange92 i (by omega) h46500
-  by_cases h47000 : i < 47000
-  · exact syRange93 i (by omega) h47000
-  by_cases h47500 : i < 47500
-  · exact syRange94 i (by omega) h47500
-  by_cases h48000 : i < 48000
-  · exact syRange95 i (by omega) h48000
-  by_cases h48500 : i < 48500
-  · exact syRange96 i (by omega) h48500
-  by_cases h49000 : i < 49000
-  · exact syRange97 i (by omega) h49000
-  by_cases h49500 : i < 49500
-  · exact syRange98 i (by omega) h49500
-  exact syRange99 i (by omega) (by omega)
+  exact syRange93 i (by omega) (by omega)
 
 end Ant

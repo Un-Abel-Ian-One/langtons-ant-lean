@@ -1,6 +1,6 @@
 import LplCerts.ImpNegImp.Data
 
-/-! Node checks 40000–49999 (generated). -/
+/-! Node checks 40000–47406 (generated). -/
 
 set_option linter.style.longLine false
 
@@ -79,37 +79,12 @@ theorem niiRange93 : ∀ i, 46500 ≤ i → i < 47000 →
   forall_of_allR (by decide +kernel :
     allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 46500 500 = true)
 
-theorem niiRange94 : ∀ i, 47000 ≤ i → i < 47500 →
+theorem niiRange94 : ∀ i, 47000 ≤ i → i < 47407 →
     SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
   forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 47000 500 = true)
+    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 47000 407 = true)
 
-theorem niiRange95 : ∀ i, 47500 ≤ i → i < 48000 →
-    SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 47500 500 = true)
-
-theorem niiRange96 : ∀ i, 48000 ≤ i → i < 48500 →
-    SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 48000 500 = true)
-
-theorem niiRange97 : ∀ i, 48500 ≤ i → i < 49000 →
-    SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 48500 500 = true)
-
-theorem niiRange98 : ∀ i, 49000 ≤ i → i < 49500 →
-    SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 49000 500 = true)
-
-theorem niiRange99 : ∀ i, 49500 ≤ i → i < 50000 →
-    SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i)) 49500 500 = true)
-
-theorem niiSpan4 : ∀ i, 40000 ≤ i → i < 50000 →
+theorem niiSpan4 : ∀ i, 40000 ≤ i → i < 47407 →
     SNodeOK niiLook niiLen niiSize niiVal niiMenuIdx niiFind niiFneg i := by
   intro i h1 h2
   by_cases h40500 : i < 40500
@@ -140,16 +115,6 @@ theorem niiSpan4 : ∀ i, 40000 ≤ i → i < 50000 →
   · exact niiRange92 i (by omega) h46500
   by_cases h47000 : i < 47000
   · exact niiRange93 i (by omega) h47000
-  by_cases h47500 : i < 47500
-  · exact niiRange94 i (by omega) h47500
-  by_cases h48000 : i < 48000
-  · exact niiRange95 i (by omega) h48000
-  by_cases h48500 : i < 48500
-  · exact niiRange96 i (by omega) h48500
-  by_cases h49000 : i < 49000
-  · exact niiRange97 i (by omega) h49000
-  by_cases h49500 : i < 49500
-  · exact niiRange98 i (by omega) h49500
-  exact niiRange99 i (by omega) (by omega)
+  exact niiRange94 i (by omega) (by omega)
 
 end Ant

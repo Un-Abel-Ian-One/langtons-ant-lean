@@ -1,6 +1,6 @@
 import LplCerts.Contrapose.Data
 
-/-! Node checks 40000–49999 (generated). -/
+/-! Node checks 40000–48158 (generated). -/
 
 set_option linter.style.longLine false
 
@@ -89,27 +89,12 @@ theorem ctpRange95 : ∀ i, 47500 ≤ i → i < 48000 →
   forall_of_allR (by decide +kernel :
     allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 47500 500 = true)
 
-theorem ctpRange96 : ∀ i, 48000 ≤ i → i < 48500 →
+theorem ctpRange96 : ∀ i, 48000 ≤ i → i < 48159 →
     SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i :=
   forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 48000 500 = true)
+    allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 48000 159 = true)
 
-theorem ctpRange97 : ∀ i, 48500 ≤ i → i < 49000 →
-    SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 48500 500 = true)
-
-theorem ctpRange98 : ∀ i, 49000 ≤ i → i < 49500 →
-    SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 49000 500 = true)
-
-theorem ctpRange99 : ∀ i, 49500 ≤ i → i < 50000 →
-    SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i :=
-  forall_of_allR (by decide +kernel :
-    allR (fun i => decide (SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i)) 49500 500 = true)
-
-theorem ctpSpan4 : ∀ i, 40000 ≤ i → i < 50000 →
+theorem ctpSpan4 : ∀ i, 40000 ≤ i → i < 48159 →
     SNodeOK ctpLook ctpLen ctpSize ctpVal ctpMenuIdx ctpFind ctpFneg i := by
   intro i h1 h2
   by_cases h40500 : i < 40500
@@ -144,12 +129,6 @@ theorem ctpSpan4 : ∀ i, 40000 ≤ i → i < 50000 →
   · exact ctpRange94 i (by omega) h47500
   by_cases h48000 : i < 48000
   · exact ctpRange95 i (by omega) h48000
-  by_cases h48500 : i < 48500
-  · exact ctpRange96 i (by omega) h48500
-  by_cases h49000 : i < 49000
-  · exact ctpRange97 i (by omega) h49000
-  by_cases h49500 : i < 49500
-  · exact ctpRange98 i (by omega) h49500
-  exact ctpRange99 i (by omega) (by omega)
+  exact ctpRange96 i (by omega) (by omega)
 
 end Ant

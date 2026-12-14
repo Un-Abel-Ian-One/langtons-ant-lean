@@ -931,25 +931,28 @@ on the right spine of an axiom instance (`x₁ → (x₂ → … → f)`), since
 moves one step down a spine. So for a node `q` the steps `p, p → q ⊢ q` come in a few shapes
 (`q` a menu formula; `q = b → a`, `a → c`, `(a → b) → (a → c)` or `a → b`, for menu formulas
 `a, b, c`; or `p → q` on the spine of a menu formula), and each is checked against Knuth's
-inequality. The nodes these checks need are found in a hash table and confirmed by the check,
-so the lookup needs no proof. **`sparse_lower_bound`**: these conditions bound every proof tree
+inequality. Every value is at least 1, so a step with `val q ≤ val p + 2` passes whatever the
+value of `p → q`, and needs no node for it. The nodes the other checks need are found in a hash
+table and confirmed by the check, so the lookup needs no proof. **`sparse_lower_bound`**: these conditions bound every proof tree
 from below. The theorems are word for word those of graph certificates; the tool chooses the
-values greedily (`--sparse-lean`, `--sparse-dir`) and runs every check in Python first.
+values greedily, then lowers every value as far as the steps that use it allow, until nothing
+changes (`--sparse-lean`, `--sparse-dir`), and runs every check in Python first.
 
 | certificate | graph certificate | sparse certificate | checked in |
 |---|---|---|---|
-| **`dnElim_optimal`**: `¬¬A → A`, size ≥ 21 | 5,439 nodes | 1,505 nodes | 21 s |
-| **`dnIntro_optimal`**: `A → ¬¬A`, size ≥ 23 | 6,897 nodes | 2,018 nodes | 27 s |
-| **`negImpAny_optimal`**: `¬A → (A → B)`, size ≥ 7 | 66,939 nodes (12 min) | 202 nodes | 5 s |
-| **`syllogism_optimal`**: `(A → B) → ((B → C) → (A → C))`, size ≥ 15 | 754,792 nodes (2 h 20 min) | 82,333 nodes | 36 min |
-| **`contrapose_optimal`**: `(A → B) → (¬B → ¬A)`, size ≥ 71 | 276,426 nodes (1 h) | 95,110 nodes | 34 min |
-| **`impNegImp_optimal`**: `A → (¬B → ¬(A → B))`, size ≥ 89 | 276,426 nodes | 95,989 nodes | 34 min |
+| **`dnElim_optimal`**: `¬¬A → A`, size ≥ 21 | 5,439 nodes | 736 nodes | 15 s |
+| **`dnIntro_optimal`**: `A → ¬¬A`, size ≥ 23 | 6,897 nodes | 983 nodes | 19 s |
+| **`negImpAny_optimal`**: `¬A → (A → B)`, size ≥ 7 | 66,939 nodes (12 min) | 166 nodes | 5 s |
+| **`syllogism_optimal`**: `(A → B) → ((B → C) → (A → C))`, size ≥ 15 | 754,792 nodes (2 h 20 min) | 46,864 nodes | 27 min |
+| **`contrapose_optimal`**: `(A → B) → (¬B → ¬A)`, size ≥ 71 | 276,426 nodes (1 h) | 48,159 nodes | 26 min |
+| **`impNegImp_optimal`**: `A → (¬B → ¬(A → B))`, size ≥ 89 | 276,426 nodes | 47,407 nodes | 25 min |
 
 Each bound is the size of the search's proof, which is therefore optimal over its building
 blocks (the proofs of `¬¬A → A`, `A → ¬¬A`, contraposition and `A → (¬B → ¬(A → B))` use one
 line twice, so their sizes exceed their line counts by one). All are in `LplCerts/`, standard
-axioms only. Proof by cases is not yet certified: its sparse certificate would have 1,786,580
-nodes, because its target size, 209, gives over a million formulas values above 1.
+axioms only. Proof by cases is not yet certified: its sparse certificate has 917,826 nodes,
+because its target size, 209, gives so many formulas values above 1, and checking it takes many
+hours.
 
 "Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
 shortest proofs is computationally hard in general.
