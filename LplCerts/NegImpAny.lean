@@ -9,8 +9,8 @@ axioms. This is a **sparse** certificate (`Lpl/SparseCert.lean`): a formula with
 value 1, and only 98 formulas have larger values; with the formulas their checks look up,
 the graph has 166 nodes, packed 64 bits per node into numbers of 500 nodes.
 
-**`negImpAny_optimal`**: every proof tree of `¬A → (A → B)` built from the menu has size at least 7, the
-size of the proof found by the search: it is optimal over these building blocks.
+**`negImpAny_optimal`**: every proof tree of `¬A → (A → B)` built from the menu has size at least 7,
+the size of the proof found by the search: it is optimal over these building blocks.
 
 Standard axioms only.
 -/

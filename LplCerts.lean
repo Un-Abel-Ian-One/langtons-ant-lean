@@ -9,3 +9,7 @@ import LplCerts.NegImpAny
 import LplCerts.Syllogism
 import LplCerts.Contrapose
 import LplCerts.ImpNegImp
+import LplCerts.ClaviusCert
+import LplCerts.ImpCases
+import LplCerts.Peirce
+import LplCerts.PeirceChain

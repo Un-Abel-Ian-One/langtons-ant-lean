@@ -46,6 +46,14 @@ import Lpl.Axioms
 import Lpl.Hilbert
 import Lpl.DerivChecker
 import Lpl.Deduction
+import Lpl.HypDeriv
+import Lpl.DeduceProg
+import Lpl.DerivBuild
+import Lpl.KalmarProg
+import Lpl.Prover
+import Lpl.ProverShort
+import Lpl.ClassicalLaws
+import Lpl.ProverGoal
 import Lpl.HilbertLemmas
 import Lpl.Kalmar
 import Lpl.Translate
@@ -55,3 +63,4 @@ import Lpl.Independence
 import Lpl.ProofSearch
 import Lpl.LemmaProofs
 import Lpl.SparseCert
+import Lpl.SparseTree

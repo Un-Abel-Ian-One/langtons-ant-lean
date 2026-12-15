@@ -899,10 +899,24 @@ problems `contrapose_c`, `imp_neg_imp_c`, `imp_cases_c`):
 Over the deduction theorem's own menu, the search finds contraposition in 71 lines; the other
 two menus are too large to search.
 
+Composed proofs also give short proofs of laws that completeness only shows to be provable
+(`Lpl/ClassicalLaws.lean`; problems `peirce_c`, `clavius_c`, `peirce_chain_c`). Peirce's law
+assumes `(A → B) → A` and, with `Z = ¬(A → A)`, combines contraposition, the syllogism and
+`¬A → (A → B)` into `¬A → Z`; CP turns that into `(A → A) → A`. The law of Clavius
+(consequentia mirabilis) gets `¬A → Z` from S and `¬A → (A → Z)`. The third law chains the
+syllogism and Peirce's law:
+
+| law | composed proof (menu) | shortest over its building blocks |
+|---|---|---|
+| Peirce: `((A → B) → A) → A` | 146 lines (60) | 120 lines |
+| Clavius: `(¬A → A) → A` | 39 lines (16) | 25 lines |
+| `((A → B) → C) → ((C → A) → A)` | 204 lines (82) | 144 lines |
+
 **Lean checks the results.** `dnElimOpt_checks`, `dnIntroOpt_checks`, `syllogismOpt_checks` and
 `negImpAnyOpt_checks` (`Lpl/ProofSearch.lean`), and `contraposeOpt_checks`,
-`impNegImpOpt_checks` and `impCasesOpt_checks` (`Lpl/LemmaProofs.lean`): the derivation checker
-accepts the optimised proofs.
+`impNegImpOpt_checks` and `impCasesOpt_checks` (`Lpl/LemmaProofs.lean`), and `peirceOpt_checks`,
+`claviusOpt_checks` and `peirceChainOpt_checks` (`Lpl/ClassicalLaws.lean`): the derivation
+checker accepts the optimised proofs.
 
 **Optimality certificates.** `MenuTree menu f n` is a proof tree of size `n` for `f` built from
 the menu. **`cert_lower_bound`**: a cost table over a universe closed under conclusions, giving
@@ -946,16 +960,71 @@ changes (`--sparse-lean`, `--sparse-dir`), and runs every check in Python first.
 | **`syllogism_optimal`**: `(A → B) → ((B → C) → (A → C))`, size ≥ 15 | 754,792 nodes (2 h 20 min) | 46,864 nodes | 27 min |
 | **`contrapose_optimal`**: `(A → B) → (¬B → ¬A)`, size ≥ 71 | 276,426 nodes (1 h) | 48,159 nodes | 26 min |
 | **`impNegImp_optimal`**: `A → (¬B → ¬(A → B))`, size ≥ 89 | 276,426 nodes | 47,407 nodes | 25 min |
+| **`impCases_optimal`**: `(A → B) → ((¬A → B) → B)`, size ≥ 209 | | 917,826 nodes | 24 h |
+| **`clavius_optimal`**: `(¬A → A) → A`, size ≥ 25 | | 2,201 nodes | 46 s |
+| **`peirce_optimal`**: `((A → B) → A) → A`, size ≥ 121 | | 120,541 nodes | 77 min |
+| **`peirceChain_optimal`**: `((A → B) → C) → ((C → A) → A)`, size ≥ 145 | | 299,230 nodes | 6 h |
 
 Each bound is the size of the search's proof, which is therefore optimal over its building
-blocks (the proofs of `¬¬A → A`, `A → ¬¬A`, contraposition and `A → (¬B → ¬(A → B))` use one
-line twice, so their sizes exceed their line counts by one). All are in `LplCerts/`, standard
-axioms only. Proof by cases is not yet certified: its sparse certificate has 917,826 nodes,
-because its target size, 209, gives so many formulas values above 1, and checking it takes many
-hours.
+blocks (several of the proofs use a line twice, so their sizes exceed their line counts:
+`¬¬A → A`, `A → ¬¬A`, contraposition and `A → (¬B → ¬(A → B))` by one, Peirce's law and its
+chain by one, proof by cases by 24). All are in `LplCerts/`, standard axioms only.
+
+**Large certificates.** Proof by cases needs a much larger certificate than the other lemmas:
+its target size, 209, gives 912,028 formulas values above 1. Two things make it checkable on a
+machine with 8 GB of memory. The tree layout (`Lpl/SparseTree.lean`) stores the packed numbers
+at the leaves of a binary tree, so a lookup takes 11 to 13 steps down the tree instead of a walk
+through hundreds of list cells; how the tables are stored needs no proof, since every answer is
+checked. And the node checks are cut into files by the amount of work in them rather
+than by the number of nodes, because the memory Lean's kernel needs for one check grows with its
+work: 294 files, each needing at most about 6 GB. Checked on two machines at once, the
+certificate took 12 hours.
 
 "Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
 shortest proofs is computationally hard in general.
+
+## A verified prover
+
+Standard axioms only. Completeness says a derivation of every tautology exists; here a program
+**builds** it, and a theorem says the program always works.
+
+* **Derivations from assumptions as data** (`Lpl/HypDeriv.lean`): a checker `checkFrom Γ`, proved
+  sound (`checkFrom_sound`). What it accepts with no assumptions, the original checker
+  `checkDeriv`, and so the ant, accepts too.
+* **The deduction theorem as a program** (`Lpl/DeduceProg.lean`): **`deduce P d`** turns a
+  derivation from `P :: Γ` into one from `Γ`, each line `f` becoming `P → f` in a block of five
+  lines (**`deduce_checks`**).
+* **A toolkit** (`Lpl/DerivBuild.lean`): substitution into checked derivations
+  (`checkDeriv_subst`), pasting derivations together, and `Proves Γ d f` with modus ponens,
+  deduction and instances of the stored lemma proofs, so later code never handles line numbers.
+* **Kalmár's lemma as a program** (`Lpl/KalmarProg.lean`): **`kalmarD x f`** turns row `x` of
+  `f`'s truth table into a derivation of `f` or `¬f` from the literals (`kalmarD_proves`).
+* **The prover** (`Lpl/Prover.lean`): **`prove f`** splits on each variable in turn, discharges
+  its literal with `deduce`, and joins the two cases with proof by cases. **`prover f`** returns
+  the derivation in `checkDeriv`'s format. **`prover_sound`**: whatever it returns is a
+  derivation of `f` that `checkDeriv` accepts; **`prover_isSome_iff`**: for formulas built from
+  `→` and `¬`, it returns one exactly when `f` is provable. It decides provability and hands over
+  a checkable proof whenever the answer is yes.
+* **Shorter proofs** (`Lpl/ProverShort.lean`, `Lpl/ProverGoal.lean`). **`proverS`** uses the
+  economical deduction (only lines that depend on the assumption go through S) and drops
+  repeated and unused lines. **`proverG`** also works backwards from the goal, as a person
+  would: assume the premise of an implication, use an assumption, or instantiate a stored lemma
+  proof (including those of `Lpl/ClassicalLaws.lean`) and prove its premises; it returns the
+  shortest of its candidates. Neither search is proved correct: each checks its result with
+  `checkDeriv` and falls back to `prover`, so **`proverS_sound`**, **`proverG_sound`** and the
+  `isSome_iff` theorems hold just as for `prover`.
+
+Derivation lengths, in lines:
+
+| formula | `prover` | `proverS` | `proverG` |
+|---|---|---|---|
+| `A → A` | 247 | 5 | 5 |
+| `¬¬A → A` | 362 | 21 | 20 |
+| `(A → B) → ((B → C) → (A → C))` | 77,007 | 742 | 15 |
+| `(A → B) → (¬B → ¬A)` | 6,382 | 475 | 70 |
+| `(A → B) → ((¬A → B) → B)` | 7,357 | 542 | 185 |
+| `((A → B) → A) → A` | 7,607 | 287 | 120 |
+| `((A → B) → C) → ((C → A) → A)` | 87,882 | 564 | 144 |
 
 ## Experiments (Python, in `tools/`)
 
@@ -1023,7 +1092,8 @@ lake build           # check every proof in the main library, Lpl
 The optimality certificates for shortest proofs are a separate library, `LplCerts`, because
 they are large: each needs several GB of memory while Lean's kernel checks it. They are not
 part of the default build. `tools/check_certs.sh` checks them one at a time (`lake build
-LplCerts` would check them in parallel).
+LplCerts` would check them in parallel). Most take minutes; proof by cases takes about a day on
+one machine and the Peirce chain about 6 hours, with a peak of about 6 GB.
 
 `Explore.lean` contains `#eval` experiments (the highway's 104-bit cycle word, its group
 element, and so on). Run it with `lake env lean Explore.lean`.

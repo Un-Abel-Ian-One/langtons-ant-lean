@@ -382,6 +382,49 @@ def composed_imp_cases(X, Y):
     return expand(deduce(I(X, Y), deduce(I(N(X), Y), d.lines)))
 
 
+
+def composed_peirce(X, Y):
+    """((X → Y) → X) → X, from the optimised contrapose (composed), syllogism, neg_imp_any and
+    X → X. Under the assumption (X → Y) → X: contraposition gives ¬X → ¬(X → Y); with
+    Z = ¬(X → X), the syllogism chains it with ¬(X → Y) → ((X → Y) → Z) (neg_imp_any), S and
+    ¬X → (X → Y) (neg_imp_any) give ¬X → Z, CP turns it into (X → X) → X, and ⊢ X → X gives X."""
+    Z = N(I(X, X))
+    d = Deriv()
+    c = d.mp(d.hyp(I(I(X, Y), X)), d.lemma(optimised('contrapose_c', I(X, Y), X)))  # ¬X → ¬(X → Y)
+    sy = d.mp(c, d.lemma(optimised('syllogism', N(X), N(I(X, Y)), I(I(X, Y), Z))))
+    w = d.mp(d.lemma(optimised('neg_imp_any', I(X, Y), Z)), sy)   # ¬X → ((X → Y) → Z)
+    t = d.mp(w, d.ax('S', N(X), I(X, Y), Z))                       # (¬X → (X → Y)) → (¬X → Z)
+    nz = d.mp(d.lemma(optimised('neg_imp_any', X, Y)), t)          # ¬X → Z
+    g = d.mp(nz, d.ax('CP', I(X, X), X))                           # (X → X) → X
+    d.mp(d.lemma(optimised('id', X)), g)
+    return expand(deduce(I(I(X, Y), X), d.lines))
+
+
+def composed_clavius(X, Y=B):
+    """(¬X → X) → X (consequentia mirabilis), from the optimised neg_imp_any and X → X. Under
+    the assumption ¬X → X, with Z = ¬(X → X): S and ¬X → (X → Z) (neg_imp_any) give
+    (¬X → X) → (¬X → Z), so ¬X → Z; CP turns it into (X → X) → X, and ⊢ X → X gives X."""
+    Z = N(I(X, X))
+    d = Deriv()
+    h = d.hyp(I(N(X), X))
+    s = d.mp(d.lemma(optimised('neg_imp_any', X, Z)), d.ax('S', N(X), X, Z))  # (¬X → X) → (¬X → Z)
+    nz = d.mp(h, s)                                                           # ¬X → Z
+    g = d.mp(nz, d.ax('CP', I(X, X), X))                                      # (X → X) → X
+    d.mp(d.lemma(optimised('id', X)), g)
+    return expand(deduce(I(N(X), X), d.lines))
+
+
+def composed_peirce_chain(X, Y, Z=C):
+    """((X → Y) → Z) → ((Z → X) → X), from the optimised syllogism and Peirce's law (composed).
+    Under the assumptions (X → Y) → Z and Z → X: the syllogism gives (X → Y) → X, and Peirce's
+    law gives X."""
+    d = Deriv()
+    s = d.mp(d.hyp(I(I(X, Y), Z)), d.lemma(optimised('syllogism', I(X, Y), Z, X)))
+    p = d.mp(d.hyp(I(Z, X)), s)                                    # (X → Y) → X
+    d.mp(p, d.lemma(optimised('peirce_c', X, Y)))                  # X
+    return expand(deduce(I(I(X, Y), Z), deduce(I(Z, X), d.lines)))
+
+
 def menu_of(proof):
     menu = set()
     for _, j in proof:
@@ -442,13 +485,18 @@ COMPOSED = {
     'contrapose_c': (I(I(A, B), I(N(B), N(A))), composed_contrapose),
     'imp_neg_imp_c': (I(A, I(N(B), N(I(A, B)))), composed_imp_neg_imp),
     'imp_cases_c': (I(I(A, B), I(I(N(A), B), B)), composed_imp_cases),
+    'peirce_c': (I(I(I(A, B), A), A), composed_peirce),
+    'clavius_c': (I(I(N(A), A), A), composed_clavius),
+    'peirce_chain_c': (I(I(I(A, B), C), I(I(C, A), A)), composed_peirce_chain),
 }
 
 LEAN_TITLES = {'dn_elim': '¬¬A → A', 'dn_intro': 'A → ¬¬A', 'id': 'A → A',
                'syllogism': '(A → B) → ((B → C) → (A → C))',
                'neg_imp_any': '¬A → (A → B)', 'contrapose': '(A → B) → (¬B → ¬A)',
                'imp_neg_imp': 'A → (¬B → ¬(A → B))',
-               'imp_cases': '(A → B) → ((¬A → B) → B)'}
+               'imp_cases': '(A → B) → ((¬A → B) → B)', 'peirce': '((A → B) → A) → A',
+               'clavius': '(¬A → A) → A',
+               'peirce_chain': '((A → B) → C) → ((C → A) → A)'}
 for _n in COMPOSED:
     LEAN_TITLES[_n] = LEAN_TITLES[_n[:-2]]
 
@@ -507,14 +555,47 @@ def build_dag(target, menu):
     return cap, nodes, index, insts
 
 
-def pack_table(values, bits):
-    """Values packed `bits` bits each, 500 per number, 32 numbers per group (Lean: `slot`)."""
+def pack_numbers(values, bits):
+    """Values packed `bits` bits each, 500 per number."""
     nums = []
     for start in range(0, len(values), 500):
         x = 0
         for i, v in enumerate(values[start:start + 500]):
             x |= v << (bits * i)
         nums.append(x)
+    return nums
+
+
+def pack_tree(values, bits):
+    """Values packed as in `pack_table`, the numbers at the leaves of a binary tree (Lean:
+    `PackTree`, `tslot`). Returns the Lean term and the depth."""
+    nums = pack_numbers(values, bits)
+    depth = 0
+    while (1 << depth) < len(nums):
+        depth += 1
+
+    def term(lo, d, ind):
+        if lo >= len(nums):
+            return '.leaf 0'
+        if d == 0:
+            return f'.leaf {hex(nums[lo])}'
+        return (f'.node ({term(lo, d - 1, ind + 1)})\n{"  " * ind}'
+                f'({term(lo + (1 << (d - 1)), d - 1, ind + 1)})')
+
+    def get(lo, d, g):                     # PackTree.get, on the tree `term` writes
+        if lo >= len(nums):
+            return 0
+        if d == 0:
+            return nums[lo]
+        return get(lo, d - 1, g) if (g >> (d - 1)) % 2 == 0 else get(lo + (1 << (d - 1)), d - 1, g)
+
+    assert all(get(0, depth, g) == x for g, x in enumerate(nums))
+    return term(0, depth, 2), depth
+
+
+def pack_table(values, bits):
+    """Values packed `bits` bits each, 500 per number, 32 numbers per group (Lean: `slot`)."""
+    nums = pack_numbers(values, bits)
     groups = [nums[g:g + 32] for g in range(0, len(nums), 32)]
     return '[' + ',\n  '.join('[' + ',\n   '.join(hex(x) for x in grp) + ']' for grp in groups) + ']'
 
@@ -820,6 +901,7 @@ N_ = N      # the formula constructor ¬, under a name free for local use
 
 
 HASH_FUEL = 64
+TREE_MIN_NODES = 200_000     # larger graphs use the tree layout (`Lpl/SparseTree.lean`)
 
 
 def hash_imp(j, k):
@@ -852,10 +934,17 @@ def build_hash(nodes, keys):
 nodes_index_of = {}
 
 
-def sparse_selfcheck(nodes, index, menu, target, N, table=None):
+def sparse_selfcheck(nodes, index, menu, target, N, table=None, cost=None):
     """The checks of Lpl/SparseCert.lean, run in Python before Lean runs them. With `table`
     (P, slots), `find` and `fneg` probe the hash table exactly as Lean does; without, they look
-    nodes up directly. Returns the set of looked-up keys (kind, j, k)."""
+    nodes up directly. With `cost` (a list, one entry per node), add up each node's work: hash
+    probes and pair checks. Returns the set of looked-up keys (kind, j, k)."""
+    cur = [0]
+
+    def work():
+        if cost is not None:
+            cost[cur[0]] += 1
+
     look = [nd[0] for nd in nodes]
     val = [nd[3] for nd in nodes]
     size = [nd[2] for nd in nodes]
@@ -876,6 +965,7 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
     def probe(nd, h):
         P, slots = table
         for t in range(HASH_FUEL):
+            work()
             x = slots[(h + t) % P]
             if look[x] == nd:
                 return x
@@ -895,6 +985,7 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
     imp = lambda i: look[i] if look[i][0] == 2 else None
 
     def pair(p, q):
+        work()
         if val[q] <= val[p] + 2:
             return True
         x = find(p, q)
@@ -921,6 +1012,7 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
         return False
 
     for i in range(len(nodes)):
+        cur[0] = i
         assert val[i] >= 1
         if i + 1 < len(nodes):
             assert key(i) < key(i + 1)
@@ -958,7 +1050,22 @@ def sparse_selfcheck(nodes, index, menu, target, N, table=None):
     return keys
 
 
-def sparse_files(name, problem_name, target, menu, theorem, module, ranges_per_part=40):
+def wrap_long(text, width=100):
+    """Rewrap the paragraphs of a comment that have a line longer than `width` (Lean's style
+    limit); paragraphs that fit keep their line breaks, so older output is unchanged."""
+    import textwrap
+    out = []
+    for para in text.split('\n\n'):
+        lines = para.split('\n')
+        if any(len(line) > width for line in lines) and not para.lstrip().startswith(('/-', '#')):
+            para = textwrap.fill(' '.join(lines), width, break_long_words=False,
+                                 break_on_hyphens=False)
+        out.append(para)
+    return '\n\n'.join(out)
+
+
+def sparse_files(name, problem_name, target, menu, theorem, module, ranges_per_part=40,
+                 range_size=500, range_work=0, part_work=0):
     """The Lean files of a sparse certificate (Lpl/SparseCert.lean): one file, or with a module
     folder: Data, node-check parts, and the assembling file. Returns (suffix or '', content)."""
     N, nodes, index = sparse_graph(target, menu)
@@ -966,7 +1073,8 @@ def sparse_files(name, problem_name, target, menu, theorem, module, ranges_per_p
     nodes_index_of.clear()
     nodes_index_of.update({nd[0]: i for i, nd in enumerate(nodes)})
     P, slots = build_hash(nodes, keys)
-    sparse_selfcheck(nodes, index, menu, target, N, (P, slots))
+    cost = [0] * len(nodes)
+    sparse_selfcheck(nodes, index, menu, target, N, (P, slots), cost)
     size, _, _ = search(target, menu)
     assert size == N
     n, m = len(nodes), len(menu)
@@ -983,7 +1091,38 @@ namespace Ant
 local infixr:25 " ⇒ " => Form.imp
 local prefix:max "∼" => Form.neg
 """
-    data = f"""/-- The graph: 64 bits per node (kind 2, children 22 + 22, size 10, value 8). -/
+    tree = n >= TREE_MIN_NODES
+    if tree:
+        tns, dt = pack_tree(words, 64)
+        ths, dh = pack_tree(slots, 22)
+        big = ('set_option maxHeartbeats 0 in\n'
+               '-- a large literal table: elaborating it takes long but always ends\n')
+        data = f"""-- compiling the large tables recurses deeply
+set_option maxRecDepth 100000
+
+{big}/-- The graph: 64 bits per node (kind 2, children 22 + 22, size 10, value 8), 500 nodes
+per number, the numbers at the leaves of a tree of depth {dt} (`Lpl/SparseTree.lean`). -/
+def {Nm}Ns : PackTree :=
+  {tns}
+
+def {Nm}Len : ℕ := {n}
+def {Nm}MenuIdx : List ℕ := [{', '.join(str(index[x]) for x in menu)}]
+def {Nm}TargetIdx : ℕ := {index[target]}
+
+def {Nm}Look : ℕ → Option Node := tLook {Nm}Ns {dt} {Nm}Len
+def {Nm}Size : ℕ → ℕ := tSize {Nm}Ns {dt}
+def {Nm}Val : ℕ → ℕ := tVal {Nm}Ns {dt}
+{big}/-- Hash table of the nodes the checks look up: 22 bits per slot, {P} slots, 500 per number,
+in a tree of depth {dh}. -/
+def {Nm}Hs : PackTree :=
+  {ths}
+def {Nm}Find (j k : ℕ) : ℕ := treeFind {Nm}Ns {Nm}Hs {dt} {dh} {Nm}Len {P} j k
+def {Nm}Fneg (j : ℕ) : ℕ := treeFneg {Nm}Ns {Nm}Hs {dt} {dh} {Nm}Len {P} j
+"""
+        look_none = f'tLook_none {Nm}Ns {dt} {Nm}Len'
+        lib = 'Lpl.SparseTree'
+    else:
+        data = f"""/-- The graph: 64 bits per node (kind 2, children 22 + 22, size 10, value 8). -/
 def {Nm}Ns : List (List ℕ) :=
   {pack_table(words, 64)}
 
@@ -1000,9 +1139,27 @@ def {Nm}Hs : List (List ℕ) :=
 def {Nm}Find (j k : ℕ) : ℕ := hashedFind {Nm}Ns {Nm}Hs {Nm}Len {P} j k
 def {Nm}Fneg (j : ℕ) : ℕ := hashedFneg {Nm}Ns {Nm}Hs {Nm}Len {P} j
 """
+        look_none = f'spLook_none {Nm}Ns {Nm}Len'
+        lib = 'Lpl.SparseCert'
     args = f'{Nm}Look {Nm}Len {Nm}Size {Nm}Val {Nm}MenuIdx {Nm}Find {Nm}Fneg'
-    bounds = list(range(0, n, 500)) + [n]
+    # Node-check theorems of at most `range_size` nodes; with `range_work`, also of at most that
+    # much work (cost + 2 per node), since the kernel's memory grows with the work of one check.
+    # Files of at most `ranges_per_part` theorems; with `part_work`, of at most that much work.
+    w = [c + 2 for c in cost]
+    bounds, acc, rw = [0], 0, []
+    for i in range(n):
+        if i > bounds[-1] and (i - bounds[-1] >= range_size or
+                                (range_work and acc + w[i] > range_work)):
+            bounds.append(i); rw.append(acc); acc = 0
+        acc += w[i]
+    bounds.append(n); rw.append(acc)
     nr = len(bounds) - 1
+    groups, acc = [[]], 0
+    for c in range(nr):
+        if groups[-1] and (len(groups[-1]) >= ranges_per_part or
+                           (part_work and acc + rw[c] > part_work)):
+            groups.append([]); acc = 0
+        groups[-1].append(c); acc += rw[c]
 
     def range_thm(c):
         return (f'theorem {Nm}Range{c} : ∀ i, {bounds[c]} ≤ i → i < {bounds[c + 1]} →\n'
@@ -1016,6 +1173,25 @@ def {Nm}Fneg (j : ℕ) : ℕ := hashedFneg {Nm}Ns {Nm}Hs {Nm}Len {P} j
             out += f'{indent}by_cases h{hi} : i < {hi}\n{indent}· exact {nm} i (by omega) h{hi}\n'
         out += f'{indent}exact {names_bounds[-1][0]} i (by omega) (by omega)\n'
         return out
+
+    def split_chain(names_bounds):
+        # The same case split as a balanced tree: in a linear chain each `omega` sees every
+        # earlier negated case, so a chain of hundreds runs out of heartbeats (imp_cases, 294).
+        def tree(nb):
+            if len(nb) == 1:
+                return [f'exact {nb[0][0]} i (by omega) (by omega)']
+            h = len(nb) // 2
+            c = nb[h - 1][1]
+            out = [f'by_cases h{c} : i < {c}']
+            for side in (nb[:h], nb[h:]):
+                sub = tree(side)
+                out += ['· ' + sub[0]] + ['  ' + s for s in sub[1:]]
+            return out
+        return ''.join(f'  {s}\n' for s in tree(names_bounds))
+
+    def top_chain(names_bounds):
+        # Short chains stay linear, so the certificates generated before keep their text.
+        return chain(names_bounds) if len(names_bounds) <= 16 else split_chain(names_bounds)
 
     def span_thm(nm, lo, hi, parts):
         return (f'theorem {nm} : ∀ i, {lo} ≤ i → i < {hi} →\n'
@@ -1034,7 +1210,7 @@ theorem {Nm}MenuOK : ∀ m ∈ {Nm}MenuIdx, m < {Nm}Len ∧ spineOK {Nm}Look {Nm
 
 /-- **The certificate holds.** -/
 theorem {Nm}Cert : SparseCert {args} :=
-  SparseCert.of_checks (spLook_none {Nm}Ns {Nm}Len) {Nm}All {Nm}MenuOK
+  SparseCert.of_checks ({look_none}) {Nm}All {Nm}MenuOK
 
 /-- The menu: the building blocks of {source}. -/
 def {Nm}Menu : List Form :=
@@ -1071,16 +1247,16 @@ size of the proof found by the search: it is optimal over these building blocks.
 Standard axioms only.
 -/
 """
+    doc = wrap_long(doc)
     if not module:
         body = ''.join(range_thm(c) + '\n' for c in range(nr))
-        allchain = chain([(f'{Nm}Range{c}', bounds[c + 1]) for c in range(nr)])
-        return [('', 'import Lpl.SparseCert\n\n' + doc + '\n' + preamble + '\n' + data + '\n' +
+        allchain = top_chain([(f'{Nm}Range{c}', bounds[c + 1]) for c in range(nr)])
+        return [('', f'import {lib}\n\n' + doc + '\n' + preamble + '\n' + data + '\n' +
                  body + final.replace('@@ALLCHAIN@@', allchain))]
-    files = [('Data', f'import Lpl.SparseCert\n\n/-! Data of the certificate `{module}` '
+    files = [('Data', f'import {lib}\n\n/-! Data of the certificate `{module}` '
               f'(generated). -/\n\n' + preamble + '\n' + data + '\nend Ant\n')]
     spans = []
-    for p_, c0 in enumerate(range(0, nr, ranges_per_part)):
-        cs = list(range(c0, min(c0 + ranges_per_part, nr)))
+    for p_, cs in enumerate(groups):
         lo, hi = bounds[cs[0]], bounds[cs[-1] + 1]
         spans.append((f'{Nm}Span{p_}', hi))
         txt = ''.join(range_thm(c) + '\n' for c in cs)
@@ -1089,7 +1265,7 @@ Standard axioms only.
                       f'(generated). -/\n\n' + preamble + '\n' + txt + '\nend Ant\n'))
     imports = '\n'.join(f'import {module}.{suf}' for suf, _ in files)
     files.append(('', imports + '\n\n' + doc + '\n' + preamble + '\n' +
-                  final.replace('@@ALLCHAIN@@', chain(spans))))
+                  final.replace('@@ALLCHAIN@@', top_chain(spans))))
     return files
 
 
@@ -1107,6 +1283,14 @@ def main():
                          'e.g. LplCerts.Syllogism')
     ap.add_argument('--ranges-per-part', type=int, default=20,
                     help='node-check theorems (of 500 nodes) per file, with --dagcert-dir')
+    ap.add_argument('--range-work', type=int, default=0,
+                    help='with --sparse-*: at most this much check work (hash probes and pair '
+                         'checks, + 2 per node) per node-check theorem; bounds kernel memory')
+    ap.add_argument('--part-work', type=int, default=0,
+                    help='with --sparse-dir: at most this much check work per file')
+    ap.add_argument('--range-size', type=int, default=500,
+                    help='nodes per node-check theorem, with --sparse-*: smaller ranges need less '
+                         'memory in the kernel check')
     ap.add_argument('--ias-per-part', type=int, default=8,
                     help='instance-check theorems per file, with --dagcert-dir')
     ap.add_argument('--theorem', default='optimal', help='theorem name (with --dagcert-*)')
@@ -1118,14 +1302,16 @@ def main():
     args = ap.parse_args()
     target, menu, mech = problem(args.problem)
     if args.sparse_lean:
-        files = sparse_files(args.sparse_lean, args.problem, target, menu, args.theorem, '')
+        files = sparse_files(args.sparse_lean, args.problem, target, menu, args.theorem, '',
+                             range_size=args.range_size, range_work=args.range_work)
         print(files[0][1], end='')
         return
     if args.sparse_dir:
         name, module = args.sparse_dir
         root = module.replace('.', '/')
         files = sparse_files(name, args.problem, target, menu, args.theorem, module,
-                             args.ranges_per_part)
+                             args.ranges_per_part, args.range_size, args.range_work,
+                             args.part_work)
         import os
         os.makedirs(root, exist_ok=True)
         for suf, content in files:
