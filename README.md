@@ -282,8 +282,18 @@ checks. **`Program.reads_all`**, **`Program.highway_all`**: if it passes, then f
 ant ends as the head of the sink `p.eval xs` and runs away (an induction over the stages).
 **`parity3_reads`**: the compiled width-2 program for `x₀ ⊕ x₁ ⊕ x₂` (5,083 cells; crossing edges
 between levels 1 and 2; 18 components, 7 objects) ends at the sink for the parity, for every
-input, from one computed check (`parity3_catalogue`). The tool runs the same checks
+input, from one computed check (`parity3_catalogueP`). The tool runs the same checks
 (`--components`) and also the plain ant on every input.
+
+**Computing the check faster** (`Lpl/PieceTable.lean`). Each distinct piece's model (a turn, a
+merge road, a road of some length) is run once, in a table, and the table versions of the checks
+equal the originals (`catalogueCheckT_eq`). Each piece of a component gets one box for the cells
+it visits, and each earlier junk set and each object part (a trail, a node's turn cells, an
+edge's turn cells) one box, all in lane and along coordinates, where roads and trails are thin
+strips; a cell is compared only with the sets whose box meets its piece's box
+(`catalogueCheck_of_P`: if this check passes, so does the catalogue check). For parity, 26
+distinct pieces stand for 261 piece occurrences, and the check takes under 5 minutes instead of
+40.
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)

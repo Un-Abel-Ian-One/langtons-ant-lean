@@ -1,4 +1,4 @@
-import Lpl.Components
+import Lpl.PieceTable
 
 /-!
 # The ant computes the parity of three bits
@@ -13,8 +13,9 @@ The compiled layout has 5,083 cells (and a switch cell per node, black iff its l
 
 **`parity3_reads`**: for every input, the ant ends as the head of the sink for the input's parity,
 on that head's whole road; **`parity3_highway`**: and runs away on that sink's highway. Both follow
-from one computed check of the layout's components (`parity3_catalogue`, `native_decide`), which
-does not depend on the input (`Lpl/Components.lean`).
+from one computed check of the layout's components (`parity3_catalogueP`, `native_decide`), which
+does not depend on the input (`Lpl/Components.lean`), each distinct piece's model run once and
+cells compared only where boxes meet (`Lpl/PieceTable.lean`).
 -/
 
 set_option linter.style.native false
@@ -30,12 +31,17 @@ theorem parity3_eval (x₀ x₁ x₂ : Bool) :
   cases x₀ <;> cases x₁ <;> cases x₂ <;> rfl
 
 set_option maxHeartbeats 0 in
--- a computed check replaying every component's route: far beyond the default heartbeats
-/-- **The catalogue check**: 18 components (each node entered on each of its roads, reading each
-bit, with the edge it leaves on; each sink on each of its roads) and 7 objects, checked once for
-all inputs. -/
-theorem parity3_catalogue : parity3.catalogueCheck = true := by
+-- a computed check replaying the 26 distinct pieces' models: beyond the default heartbeats
+/-- **The catalogue check**, computed with each of the 26 distinct pieces' models run once and
+cells compared only where boxes meet (`Lpl/PieceTable.lean`): 18 components (each node entered
+on each of its roads, reading each bit, with the edge it leaves on; each sink on each of its
+roads) and 7 objects, for all inputs. -/
+theorem parity3_catalogueP : parity3.catalogueCheckP = true := by
   native_decide
+
+/-- The catalogue check. -/
+theorem parity3_catalogue : parity3.catalogueCheck = true :=
+  Program.catalogueCheck_of_P _ parity3_catalogueP
 
 /-- **The ant computes the parity of three bits**: it ends as the head of the sink for
 `x₀ ⊕ x₁ ⊕ x₂`, on that head's whole road. -/
