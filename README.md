@@ -260,6 +260,21 @@ neither meets the other's turn cells. Of the lane changes from `-186` to `134`, 
 `-30` and `-26` work this way (the bit-1 edge would end within a few lanes of the bit-0 edge's
 start).
 
+**Branching programs with several nodes per level** (`Lpl/Program.lean`, `Lpl/Parity3.lean`,
+`tools/bp_layout.py`). A layered program (node `i` of level `l` reads bit `l` and goes to one of
+two nodes of the next level; the last level goes to sinks) is compiled to a layout: node `i` of
+level `l` at lane `2l + 500i`, and in each channel between two levels every edge gets its own up
+column, its own down column (all after the up columns) and its own track lane (all above the
+channel's sources and targets), so a turn cell is near another edge's road only where roads
+cross, at a fixed distance. A sink is a trail and two right turns, after which the ant runs away
+on the sink's own lane. **`Program.reads`**, **`Program.highway`**: if the computed check for an
+input passes (a route check with the layout's other cells in chunks, each with a bounding box),
+the ant ends as the head of the sink `p.eval xs` on its whole road, and runs away.
+**`parity3_reads`**: the compiled width-2 program for `x₀ ⊕ x₁ ⊕ x₂` (5,083 cells; crossing edges
+between levels 1 and 2), for all eight inputs, ends at the sink for the parity; one computed
+check per input (`parity3_check_000` … `parity3_check_111`). The tool also runs the plain ant on
+every input and finds the same.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
@@ -1162,12 +1177,12 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
-`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean` and `Lpl/LaneChain.lean`, the
-gadget-reach bounds in `Lpl/Stair.lean` and `Lpl/Trees.lean`, the arithmetic check
-`layout3_check` in `Lpl/Spacing.lean`, the check `resTree_check` over all 2²¹ inputs in
-`Lpl/CompactChecker.lean`, and the check `skelTree_check` over all 2¹⁵ derivation candidates in
-`Lpl/DerivChecker.lean`. The general
-lemmas in those files use only the standard axioms. These replay thousands
+`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, `Lpl/LaneChain.lean` and
+`Lpl/Parity3.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and `Lpl/Trees.lean`, the
+arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the check `resTree_check` over all 2²¹
+inputs in `Lpl/CompactChecker.lean`, and the check `skelTree_check` over all 2¹⁵ derivation
+candidates in `Lpl/DerivChecker.lean`. The general lemmas in those files use only the standard
+axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. Theorems built on the gadget facts inherit them: the
