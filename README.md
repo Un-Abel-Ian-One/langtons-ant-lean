@@ -197,6 +197,33 @@ the collision and nothing behind the old line reaches the new half-plane), `IsHe
 (symmetry), and `IsHeadE.highway` (if the extras avoid the final road forever, the ant runs
 away forever). All use only the standard axioms.
 
+**Merging routes** (`Lpl/KnownRegion.lean`, `Lpl/Merge.lean`, `tools/merge_gadget.py`). A
+decision tree repeats everything below a node once per route into it, so its layout grows
+exponentially; a branching program lets routes that reach the same state continue as one. The
+ant can do that: the **conveyor** merges. A highway heading south-east that hits an old
+highway trail at a right angle is carried back along the trail and leaves heading north-west,
+and roads that hit the trail at different points leave on the very same walk, only at different
+times. Only one route is ever travelled, so the damage a ride does to the trail never matters.
+The exit runs back across the entry line, so the gadget is stated on a **known region** instead
+of a half-plane: `Known U M s` says that on `U` the state looks like the model `M`.
+`Known.gadget` carries this through a run, given two finite facts about the model (it reads
+only `U`; it ends agreeing with a new model); `Known.highway` and `Known.move` are the final
+highway and the symmetry. **`merge`**, **`merge_at`**: eight roads, from neighbours to roads 80
+cells apart, become the same head on the exit's corridor, anywhere and in any orientation;
+**`merge_highway`**: and run away on a highway. The framework uses only the standard axioms;
+`merge` adds the finite facts about its eight model runs (`merge_reads`, `merge_lands`).
+
+**Local gadgets and a merged route** (`Lpl/LocalGadgets.lean`, `Lpl/MergeRoute.lean`). To chain
+gadgets, each is stated locally: `Known.local` says that if the model run stays inside a known
+region and away from extra cells, then afterwards the state is known on that region, minus the
+model's *debris* (the cells whose colour it changed). `turnL_at`, `turnR_at` and `merge_local`
+are the turns and the merge in this form, anywhere and in any orientation, with no new finite
+facts. A route's correctness then comes down to finite set conditions: each gadget's zone lies
+in the known region and off earlier debris. **`merged_route`**: roads `0` and `16` merge on the
+trail, a right turn sends the merged head north-east, and from either road the ant becomes the
+**same** head, all debris behind it (**`merged_route_highway`**: and runs away). The set
+conditions are the finite facts `route_facts`.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
@@ -980,8 +1007,47 @@ than by the number of nodes, because the memory Lean's kernel needs for one chec
 work: 294 files, each needing at most about 6 GB. Checked on two machines at once, the
 certificate took 12 hours.
 
-"Shortest" is relative to the menu. Over all formulas the search space is infinite, and finding
-shortest proofs is computationally hard in general.
+"Shortest" here is relative to the menu. Over all formulas the search space is infinite, and
+finding shortest proofs is computationally hard in general; the next section removes the menu
+for the smaller lemmas.
+
+**Over all axiom instances: condensed detachment** (`Lpl/Condensed.lean`, `tools/condensed.py`,
+standard axioms only). `PTree f n` is a proof tree of `f` of size `n` in which **any** formulas
+may be substituted into the axioms. A proof tree has a *shape* (which schema at each leaf, and
+how the leaves are combined), and among the formulas proved by trees of one shape there is a
+most general one, of which all the others are instances (Meredith's condensed detachment): a
+step with major premise `a` and minor premise `b` unifies `a` with `b → X`, after renaming `b`
+apart, and proves `X` under the unifier.
+
+* **`unifyF_complete`**: unification (with occurs check, run with fuel) never fails when a
+  unifier exists, and every unifier factors through the one it returns. **`dstep_lift`**, the
+  lifting lemma: if instances of `a` and `b` are `p → q` and `p`, then `q` is an instance of the
+  detachment `D(a, b)`. **`isInst_iff`**: matching decides "is an instance of".
+* **Closure certificates** (`CDCert`): the most general theorems of each proof size, sorted, and
+  for every pair of them a hint naming a listed formula, of size at most the pair's combined
+  size, that their detachment is an instance of. **`CDCert.Valid.covers`**: every formula with a
+  proof tree of size `n` is an instance of a listed formula of size at most `n`, so
+  (**`lower_bound`**) a formula that is an instance of none below size `N` has no proof tree
+  smaller than `N`, whatever formulas its axiom instances use.
+* The tool computes the lists by saturation, dropping formulas that are instances of ones kept
+  at the same or a smaller size. The certificate in `LplCerts/Condensed/` covers proof sizes up
+  to 17: 8,114 most general theorems and 46,761 pairs, checked in about 25 minutes, in parts of
+  at most 150 pairs each (the kernel's memory grows with the work in one check). A proof term,
+  checked by evaluation, gives each upper bound.
+
+| lemma | shortest over its building blocks | shortest over all instances |
+|---|---|---|
+| `A → A` | 5 | **5** (`id_shortest`) |
+| `¬A → (A → B)` | 7 | **7** (`negImpAny_shortest`) |
+| `(A → B) → ((B → C) → (A → C))` | 15 | **15** (`syllogism_shortest`) |
+| `¬¬A → A` | 21 | **17** (`dnElim_shortest`) |
+| `A → ¬¬A` | 23 | **19** (`dnIntro_shortest`) |
+| `(¬A → A) → A` | 25 | **19** (`clavius_shortest`) |
+
+Each `_shortest` theorem says both things: a proof tree of that size exists, and none is
+smaller. So the menu matters: the shortest proof of `¬¬A → A` (17 lines) uses the instance
+`(¬A → ¬(A → ¬¬A)) → ((A → ¬¬A) → A)` of CP, with `A → ¬¬A` substituted for `A`, a formula that
+is not among the deduction theorem's building blocks nor part of any of them.
 
 ## A verified prover
 
@@ -1059,7 +1125,8 @@ These are explorations, not proofs. Most concern the highway conjecture, which r
 Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choice`,
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
-single model runs in `Lpl/Anywhere.lean` and `Lpl/Gadgets.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
+single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
+`Lpl/MergeRoute.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
 `Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the
 check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check
 `skelTree_check` over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general

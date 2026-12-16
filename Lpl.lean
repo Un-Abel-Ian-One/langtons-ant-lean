@@ -64,3 +64,8 @@ import Lpl.ProofSearch
 import Lpl.LemmaProofs
 import Lpl.SparseCert
 import Lpl.SparseTree
+import Lpl.Condensed
+import Lpl.KnownRegion
+import Lpl.Merge
+import Lpl.LocalGadgets
+import Lpl.MergeRoute
