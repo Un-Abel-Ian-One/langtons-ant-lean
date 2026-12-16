@@ -23,7 +23,7 @@ set_option linter.style.native false
 namespace Ant
 
 /-- The program: node `i` of a level is "parity so far is `i`". -/
-def parity3 : Program := ⟨[[(0, 1)], [(0, 1), (1, 0)], [(0, 1), (1, 0)]], 2⟩
+def parity3 : Program := { levels := [[(0, 1)], [(0, 1), (1, 0)], [(0, 1), (1, 0)]], sinks := 2 }
 
 /-- It computes the parity. -/
 theorem parity3_eval (x₀ x₁ x₂ : Bool) :
@@ -49,13 +49,13 @@ theorem parity3_reads (x₀ x₁ x₂ : Bool) :
     Known (onRoad (Program.sinkHead (parity3.frame 3 (if (x₀ ^^ x₁ ^^ x₂) then 1 else 0))))
       (seed.move (Program.sinkHead (parity3.frame 3 (if (x₀ ^^ x₁ ^^ x₂) then 1 else 0))))
       (run (routeTime (parity3.route [x₀, x₁, x₂])) (parity3.start [x₀, x₁, x₂])) := by
-  have h := parity3.reads_all parity3_catalogue [x₀, x₁, x₂] rfl
+  have h := parity3.reads_all parity3_catalogue [x₀, x₁, x₂]
   rwa [Program.outHead, parity3_eval] at h
 
 /-- **And it runs away on that sink's highway.** -/
 theorem parity3_highway (x₀ x₁ x₂ : Bool) :
     IsHighway (run (routeTime (parity3.route [x₀, x₁, x₂])) (parity3.start [x₀, x₁, x₂])) 0 104 :=
-  parity3.highway_all parity3_catalogue _ rfl
+  parity3.highway_all parity3_catalogue _
 
 /-- The two sinks' heads differ, so the ant's final road tells the parity. -/
 theorem parity3_sinks_differ :

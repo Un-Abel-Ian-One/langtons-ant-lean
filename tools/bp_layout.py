@@ -21,8 +21,9 @@ merge roads 0, 16, 32, 52.
 For every input the tool builds the route (pieces of `Lpl/Route.lean`) and runs the route
 check (`routeOK`, `endOK`).
 
-Usage: python3 tools/bp_layout.py [--simulate]   (--simulate: also run the plain ant)
-       python3 tools/bp_layout.py --components (the input-independent per-component checks)
+Usage: python3 tools/bp_layout.py [--muxs] [--simulate]   (--simulate: also run the plain ant)
+       python3 tools/bp_layout.py [--muxs] --components (the per-component checks)
+(--muxs: the read-many program (if s then b else a) xor s instead of the parity of three bits)
 """
 import contextlib
 import io
@@ -71,6 +72,18 @@ def sink_route(k):
 PARITY3 = dict(
     levels=[[(0, 1)], [(0, 1), (1, 0)], [(0, 1), (1, 0)]],
     sinks=['even', 'odd'])
+
+# read-many: (if s then b else a) xor s, reading s = x0 at levels 0 and 2
+MUXS = dict(
+    levels=[[(0, 1)], [(0, 1), (0, 1)], [(0, 1), (1, 0)]],
+    vars=[[0], [1, 2], [0, 0]],
+    nvars=3,
+    sinks=['0', '1'])
+
+
+def var_of(prog, l, i):
+    vs = prog.get('vars')
+    return vs[l][i] if vs and l < len(vs) and i < len(vs[l]) else l
 
 
 def layout(prog):
@@ -151,13 +164,13 @@ def check(prog, quiet=False, simulate=False):
         fixed |= c
     ok = True
     results = {}
-    for xs in itertools.product((0, 1), repeat=L):
+    for xs in itertools.product((0, 1), repeat=prog.get('nvars', L)):
         layout_cells = fixed | {nodes[(l, i)]['switch'] for l in range(L)
-                                for i in range(len(levels[l])) if xs[l]}
+                                for i in range(len(levels[l])) if xs[var_of(prog, l, i)]}
         Gs, used, i, k = [], set(), 0, 0
         h0 = frames[(0, 0)] * mergeEntry(0)
         for l in range(L):
-            b = xs[l]
+            b = xs[var_of(prog, l, i)]
             Gs += node_route(k, M1, M2, M3, K, bool(b))
             e = edges[(l, i, b)]
             Gs += e['pieces']
@@ -295,8 +308,9 @@ def simulate_input(cells, h0, T, out):
 
 
 if __name__ == '__main__':
+    prog = MUXS if '--muxs' in sys.argv else PARITY3
     if '--components' in sys.argv:
-        check_components(PARITY3)
+        check_components(prog)
         sys.exit(0)
-    ok, res = check(PARITY3, simulate='--simulate' in sys.argv)
+    ok, res = check(prog, simulate='--simulate' in sys.argv)
     print('all inputs correct' if ok else 'SOME INPUT FAILS')

@@ -4,8 +4,9 @@ import Lpl.Compose
 /-!
 # Layered branching programs, compiled to ant layouts
 
-A **program** has levels of nodes; node `i` of level `l` reads bit `l` of the input and goes to
-node `succ.1` (bit 0) or `succ.2` (bit 1) of the next level; the last level goes to **sinks**.
+A **program** has levels of nodes; node `i` of level `l` reads a bit of the input (its variable,
+`vars[l][i]`, by default bit `l`; a variable may be read again and again) and goes to node
+`succ.1` (bit 0) or `succ.2` (bit 1) of the next level; the last level goes to **sinks**.
 `Program.eval` runs it.
 
 The compiler (`tools/bp_layout.py` is its Python twin) places node `i` of level `l` at lane
@@ -119,22 +120,32 @@ theorem route_known_c (Gs : List Piece) {P : Past} (hP : Boxed P) {Fc : List (Fi
 
 /-! ## Programs -/
 
-/-- A layered branching program: node `i` of level `l` reads bit `l`, and goes to node `succ.1`
-of the next level on bit 0 and `succ.2` on bit 1; the last level goes to sinks. -/
+/-- A layered branching program: node `i` of level `l` reads a bit (its variable), and goes to
+node `succ.1` of the next level on bit 0 and `succ.2` on bit 1; the last level goes to sinks. -/
 structure Program where
   levels : List (List (ℕ × ℕ))
   sinks : ℕ
+  /-- The variable each node reads: node `i` of level `l` reads `vars[l][i]`; a node not listed
+  reads bit `l`. A variable may be read by many nodes, at any levels (read-many programs). -/
+  vars : List (List ℕ) := []
 
 namespace Program
 
-/-- **What the program computes**: the sink an input reaches. -/
-def evalFrom (p : Program) : ℕ → List Bool → ℕ → ℕ
-  | _, [], i => i
-  | l, b :: bs, i =>
-    let succ := (p.levels.getD l []).getD i (0, 0)
-    p.evalFrom (l + 1) bs (if b then succ.2 else succ.1)
+/-- The variable node `i` of level `l` reads. -/
+def varOf (p : Program) (l i : ℕ) : ℕ := (p.vars.getD l []).getD i l
 
-def eval (p : Program) (xs : List Bool) : ℕ := p.evalFrom 0 xs 0
+/-- The bit node `i` of level `l` reads, for input `xs` (missing bits are 0). -/
+def bitAt (p : Program) (xs : List Bool) (l i : ℕ) : Bool := xs.getD (p.varOf l i) false
+
+/-- **What the program computes**: the sink an input reaches from node `i` of level `l`, with `m`
+levels to go. -/
+def evalFrom (p : Program) (xs : List Bool) : ℕ → ℕ → ℕ → ℕ
+  | 0, _, i => i
+  | m + 1, l, i =>
+    let succ := (p.levels.getD l []).getD i (0, 0)
+    p.evalFrom xs m (l + 1) (if p.bitAt xs l i then succ.2 else succ.1)
+
+def eval (p : Program) (xs : List Bool) : ℕ := p.evalFrom xs p.levels.length 0 0
 
 /-- The number of nodes of level `l` (the sinks after the last level). -/
 def width (p : Program) (l : ℕ) : ℕ :=
@@ -212,15 +223,16 @@ def sinkHead (g : Motion) : Motion := g * mergeExit * gR * fwd 20 * gR
 
 def sinkRoute (k : ℕ) : List Piece := [.merge k (mergeTime k), .turnR, .road 20, .turnR]
 
-/-- The route for the remaining bits, from node `i` of level `l` entered on road `k`. -/
-def routeFrom (p : Program) : ℕ → List Bool → ℕ → ℕ → List Piece
-  | _, [], _, k => sinkRoute k
-  | l, b :: bs, i, k =>
+/-- The route from node `i` of level `l`, entered on road `k`, with `m` levels to go. -/
+def routeFrom (p : Program) (xs : List Bool) : ℕ → ℕ → ℕ → ℕ → List Piece
+  | 0, _, _, k => sinkRoute k
+  | m + 1, l, i, k =>
+    let b := p.bitAt xs l i
     let j := 2 * i + if b then 0 else 1
     nodeRoute k (mergeTime k) b ++ p.edge l j ++
-      p.routeFrom (l + 1) bs ((p.srcs l).getD j (0, true, 0)).2.2 (p.roadOf l j)
+      p.routeFrom xs m (l + 1) ((p.srcs l).getD j (0, true, 0)).2.2 (p.roadOf l j)
 
-def route (p : Program) (xs : List Bool) : List Piece := p.routeFrom 0 xs 0 0
+def route (p : Program) (xs : List Bool) : List Piece := p.routeFrom xs p.levels.length 0 0 0
 
 /-- Where the ant starts: on road 0 of the first node. -/
 def startHead (p : Program) : Motion := p.frame 0 0 * mergeEntry 0
@@ -238,9 +250,9 @@ def objKeys (p : Program) : List (ℕ × ℕ) :=
   ((List.range p.levels.length).flatMap fun l => (List.range (p.width l)).map fun i => (l, i)) ++
     (List.range p.sinks).map fun i => (p.levels.length, i)
 
-/-- An object's cells for input `xs` (a node's switch cell black iff its level's bit is 1). -/
+/-- An object's cells for input `xs` (a node's switch cell black iff the bit it reads is 1). -/
 def objX (p : Program) (xs : List Bool) (o : ℕ × ℕ) : Finset Pos :=
-  if o.1 < p.levels.length then p.nodeObj o.1 o.2 (xs.getD o.1 false)
+  if o.1 < p.levels.length then p.nodeObj o.1 o.2 (p.bitAt xs o.1 o.2)
   else sinkCells (p.frame p.levels.length o.2)
 
 /-- The layout, in chunks: one per object. -/

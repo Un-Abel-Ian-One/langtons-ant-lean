@@ -261,7 +261,7 @@ neither meets the other's turn cells. Of the lane changes from `-186` to `134`, 
 start).
 
 **Branching programs with several nodes per level** (`Lpl/Program.lean`, `Lpl/Parity3.lean`,
-`tools/bp_layout.py`). A layered program (node `i` of level `l` reads bit `l` and goes to one of
+`tools/bp_layout.py`). A layered program (node `i` of level `l` reads a bit and goes to one of
 two nodes of the next level; the last level goes to sinks) is compiled to a layout: node `i` of
 level `l` at lane `2l + 500i`, and in each channel between two levels every edge gets its own up
 column, its own down column (all after the up columns) and its own track lane (all above the
@@ -294,6 +294,14 @@ strips; a cell is compared only with the sets whose box meets its piece's box
 (`catalogueCheck_of_P`: if this check passes, so does the catalogue check). For parity, 26
 distinct pieces stand for 261 piece occurrences, and the check takes under 5 minutes instead of
 40.
+
+**Read-many programs** (`Lpl/ReadMany.lean`, `tools/bp_layout.py --muxs`). Each node names the
+variable it reads (`Program.vars`; by default node `i` of level `l` reads bit `l`): a variable may
+be read by several nodes at any levels, as programs for logarithmic-space problems need. The
+catalogue already holds both bits of every node, so its check does not change; only the input
+decides which components a route uses. **`readMany_reads`**: the program for
+`(if s then b else a) ⊕ s`, which reads `s` at levels 0 and 2 and reads `a` and `b` in one level,
+ends at the sink for its value for every input (one computed check, `readMany_catalogueP`).
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
@@ -1197,12 +1205,12 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
-`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, `Lpl/LaneChain.lean` and
-`Lpl/Parity3.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and `Lpl/Trees.lean`, the
-arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the check `resTree_check` over all 2²¹
-inputs in `Lpl/CompactChecker.lean`, and the check `skelTree_check` over all 2¹⁵ derivation
-candidates in `Lpl/DerivChecker.lean`. The general lemmas in those files use only the standard
-axioms. These replay thousands
+`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, `Lpl/LaneChain.lean`,
+`Lpl/Parity3.lean` and `Lpl/ReadMany.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
+`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the check
+`resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check `skelTree_check`
+over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general lemmas in those files
+use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
 check appears by name in `#print axioms`. Theorems built on the gadget facts inherit them: the

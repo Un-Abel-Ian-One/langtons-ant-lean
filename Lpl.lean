@@ -79,3 +79,4 @@ import Lpl.Parity3
 import Lpl.Compose
 import Lpl.Components
 import Lpl.PieceTable
+import Lpl.ReadMany

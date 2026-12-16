@@ -253,22 +253,21 @@ theorem width_last (p : Program) : p.width p.levels.length = p.sinks := by
 /-- **The induction over stages.** Components are introduced as opaque names, with only the
 equations needed: unfolding one would make Lean compute the merge's trail. -/
 theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
-    ∀ (bs : List Bool) (l i k : ℕ) (Done : List Comp) (R : Finset Pos) (s : State),
-    l + bs.length = p.levels.length → i < p.width l → k ∈ p.roadsIn l i →
-    (∀ m < bs.length, bs.getD m false = xs.getD (l + m) false) →
+    ∀ (m l i k : ℕ) (Done : List Comp) (R : Finset Pos) (s : State),
+    l + m = p.levels.length → i < p.width l → k ∈ p.roadsIn l i →
     (∀ c ∈ Done, c ∈ p.catalogue ∧ c.stage < l) →
     (∀ q ∈ R, ∃ o ∈ p.objKeys, o ≠ (l, i) ∧ q ∈ p.objX xs o) →
     (∀ o ∈ p.objKeys, l < o.1 → p.objX xs o ⊆ R) →
     Known (fun q => ∀ c ∈ Done, clear c.past q)
       ((seed.move (p.frame l i * mergeEntry k)).addBlack (p.objX xs (l, i) ∪ R)) s →
-    Known (onRoad (sinkHead (p.frame p.levels.length (p.evalFrom l bs i))))
-      (seed.move (sinkHead (p.frame p.levels.length (p.evalFrom l bs i))))
-      (run (routeTime (p.routeFrom l bs i k)) s) := by
-  intro bs
-  induction bs with
-  | nil =>
-    intro l i k Done R s hl hi hk _ hDone hR1 _ hs
-    simp only [List.length_nil, add_zero] at hl
+    Known (onRoad (sinkHead (p.frame p.levels.length (p.evalFrom xs m l i))))
+      (seed.move (sinkHead (p.frame p.levels.length (p.evalFrom xs m l i))))
+      (run (routeTime (p.routeFrom xs m l i k)) s) := by
+  intro m
+  induction m with
+  | zero =>
+    intro l i k Done R s hl hi hk hDone hR1 _ hs
+    simp only [add_zero] at hl
     subst hl
     rw [width_last] at hi
     obtain ⟨c, hcdef⟩ : ∃ c, c = p.sinkComp i k := ⟨_, rfl⟩
@@ -278,9 +277,9 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
       rw [hcdef]; simp [objX, sinkComp]
     have hstage : c.stage = p.levels.length := by rw [hcdef]; rfl
     have hobj : c.obj = (p.levels.length, i) := by rw [hcdef]; rfl
-    have hroute : p.routeFrom p.levels.length [] i k = c.Ps := by rw [hcdef]; rfl
+    have hroute : p.routeFrom xs 0 p.levels.length i k = c.Ps := by rw [hcdef]; rfl
     have hh : c.h = p.frame p.levels.length i * mergeEntry k := by rw [hcdef]; rfl
-    have hce : c.e = sinkHead (p.frame p.levels.length (p.evalFrom p.levels.length [] i)) := by
+    have hce : c.e = sinkHead (p.frame p.levels.length (p.evalFrom xs 0 p.levels.length i)) := by
       rw [hcdef]; rfl
     have hsink : c.isSink = true := by rw [hcdef]; rfl
     have hcF : c.F = c.own \ routeCells c.Ps c.h := rfl
@@ -310,10 +309,10 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
       obtain ⟨o, ho, hne, hq'⟩ := hR1 q hR
       exact hr2 o ho (hobj ▸ hne) q (objX_sub p xs o hq') hq
     simp [hnF]
-  | cons b bs ih =>
-    intro l i k Done R s hl hi hk hbs hDone hR1 hR2 hs
-    simp only [List.length_cons] at hl
+  | succ m ih =>
+    intro l i k Done R s hl hi hk hDone hR1 hR2 hs
     have hlL : l < p.levels.length := by omega
+    set b := p.bitAt xs l i with hbdef
     obtain ⟨hwf0, hw⟩ := wellFormed_facts hc
     obtain ⟨hj, htgt, ht⟩ := hw l hlL i hi b
     obtain ⟨j, hjdef⟩ : ∃ j, j = 2 * i + if b then 0 else 1 := ⟨_, rfl⟩
@@ -323,17 +322,15 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     obtain ⟨c, hcdef⟩ : ∃ c, c = p.nodeComp l i k b := ⟨_, rfl⟩
     have hm : c ∈ p.catalogue := hcdef ▸ mem_catalogue_node b hlL hi hk
     have hf := compFacts hc hm
-    have hb : xs.getD l false = b := by
-      have := hbs 0 (by simp); simpa using this.symm
     have hown : p.objX xs (l, i) = c.own := by
-      rw [hcdef]; simp only [objX, hlL, ↓reduceIte]; rw [hb]; rfl
+      rw [hcdef]; simp only [objX, hlL, ↓reduceIte]; rfl
     have hstage : c.stage = l := by rw [hcdef]; rfl
     have hobj : c.obj = (l, i) := by rw [hcdef]; rfl
     have hh : c.h = p.frame l i * mergeEntry k := by rw [hcdef]; rfl
     have hce : c.e = p.frame (l + 1) t * mergeEntry (p.roadOf l j) := by
       rw [hcdef, htdef, hjdef]; rfl
-    have hroute : p.routeFrom l (b :: bs) i k =
-        c.Ps ++ p.routeFrom (l + 1) bs t (p.roadOf l j) := by
+    have hroute : p.routeFrom xs (m + 1) l i k =
+        c.Ps ++ p.routeFrom xs m (l + 1) t (p.roadOf l j) := by
       rw [hcdef, htdef, hjdef]; rfl
     have hcF : c.F = c.own \ routeCells c.Ps c.h := rfl
     have hsplit : p.objX xs (l, i) ∪ R = routeCells c.Ps c.h ∪ c.F ∪ R := by
@@ -364,13 +361,12 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     have hU : c.F ∪ R = p.objX xs (l + 1, t) ∪ ((c.F ∪ R) \ p.objX xs (l + 1, t)) :=
       (Finset.union_sdiff_of_subset hsubR).symm
     rw [hU] at h1
-    have heval : p.evalFrom l (b :: bs) i = p.evalFrom (l + 1) bs t := by
+    have heval : p.evalFrom xs (m + 1) l i = p.evalFrom xs m (l + 1) t := by
       simp only [evalFrom]; rw [htgt]
     rw [hroute, heval, routeTime_append, run_add]
-    refine ih (l + 1) t (p.roadOf l j) (c :: Done) _ _ (by omega) ht hk' (fun m hm' => ?_)
+    refine ih (l + 1) t (p.roadOf l j) (c :: Done) _ _ (by omega) ht hk'
       (fun c' hc' => ?_) (fun q hq => ?_) (fun o ho hlt => ?_)
       (h1.mono fun q hq => ?_)
-    · have := hbs (m + 1) (by simpa using hm'); simpa [Nat.add_assoc, Nat.add_comm 1] using this
     · rcases List.mem_cons.1 hc' with rfl | hc'
       · exact ⟨hm, by omega⟩
       · exact ⟨(hDone c' hc').1, by have := (hDone c' hc').2; omega⟩
@@ -392,8 +388,7 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
 
 /-- **The ant runs the program, for every input**, if the catalogue check passes: it ends as the
 head of the sink `p.eval xs`, on that head's whole road. -/
-theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool)
-    (hlen : xs.length = p.levels.length) :
+theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     Known (onRoad (p.outHead xs)) (seed.move (p.outHead xs))
       (run (routeTime (p.route xs)) (p.start xs)) := by
   have h0 := (wellFormed_facts hc).1
@@ -414,8 +409,8 @@ theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool)
         (p.objX xs (0, 0) ∪ (U \ p.objX xs (0, 0)))) (p.start xs) := by
     rw [← hU]
     exact (ShiftedCopy.refl _ _).mono fun _ _ => trivial
-  have h := stages p hc xs xs 0 0 0 [] (U \ p.objX xs (0, 0)) (p.start xs) (by simp [hlen]) h0
-    (by simp [roadsIn]) (fun m _ => by simp) (fun c hc => by cases hc)
+  have h := stages p hc xs p.levels.length 0 0 0 [] (U \ p.objX xs (0, 0)) (p.start xs) (by simp) h0
+    (by simp [roadsIn]) (fun c hc => by cases hc)
     (fun q hq => by
       rw [Finset.mem_sdiff] at hq
       obtain ⟨c, hc', hqc⟩ := mem_unionAll.1 hq.1
@@ -431,10 +426,9 @@ theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool)
   simpa [outHead, eval, route, startHead] using h
 
 /-- **And it runs away on a highway.** -/
-theorem highway_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool)
-    (hlen : xs.length = p.levels.length) :
+theorem highway_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     IsHighway (run (routeTime (p.route xs)) (p.start xs)) 0 104 := by
-  have hk := reads_all p hc xs hlen
+  have hk := reads_all p hc xs
   have hk' : Known (onRoad (p.outHead xs)) ((seed.move (p.outHead xs)).addBlack ∅)
       (run (routeTime (p.route xs)) (p.start xs)) := by
     rw [State.addBlack_empty]; exact hk
