@@ -18,7 +18,14 @@ The geometry was found with it: without the first road (M1 = 0) the third turn f
 the last (M3 = 0) the switch cell lies in the third turn's zone; with a short second road the
 switch sits on the trail's diagonal and its bit-0 branch runs into the trail.
 
+With --lanes it checks `Lpl/LaneChain.lean` instead: node B placed so that A's edges must change
+lanes, the edges planned as `edgePlan` plans them (up u periods, down d periods: lane change
+-26 + 4(u - d)), the bit-0 edge staggered by 60 periods so that the two edges keep clear of each
+other's turn cells. With --scan it tries every lane change from -186 to 134 (2 mod 4).
+
 Usage: python3 tools/node_chain.py [M1 M2 M3 K EDGE]   (default 20 30 10 8 30)
+       python3 tools/node_chain.py --lanes [U D]       (default 20 0)
+       python3 tools/node_chain.py --scan
 """
 import sys
 
@@ -242,6 +249,74 @@ def main(m1, m2, m3, K, edge):
     print('all inputs correct' if ok else 'SOME INPUT FAILS')
 
 
+# ---------------------------------------------------------------- lane changes (Lanes.lean)
+
+def edge_pieces(s0, u, s, d, n):
+    return [piece('road', s0), piece('L'), piece('road', u), piece('R'), piece('road', s),
+            piece('R'), piece('road', d), piece('L'), piece('road', n)]
+
+
+def route_end(Gs, h):
+    for G in Gs:
+        h = h * G['start'].inv() * G['out']
+    return h
+
+
+def edge_plan(s0, s, src, tgt):
+    """As `edgePlan`: the edge from src to tgt (both heading south-east), or None."""
+    lane = lambda h: h.t[0] + h.t[1]
+    along = lambda h: h.t[0] - h.t[1]
+    dl, da = lane(tgt) - lane(src), along(tgt) - along(src)
+    if not (src.r == 3 and tgt.r == 3 and dl % 4 == 2 and da % 4 == 2 and 174 + 4 * (s0 + s) <= da):
+        return None
+    e = (dl + 26) // 4
+    return edge_pieces(s0, max(e, 0), s, max(-e, 0), (da - 174) // 4 - s0 - s)
+
+
+def lanes(u, d, m=(20, 30, 10), K=8, stagger=60, final=30, s=5, quiet=False):
+    """The two-node chain with lane-changing edges; True if every input is correct."""
+    m1, m2, m3 = m
+    A = node(ONE, m1, m2, m3, K)
+    gB = route_end(edge_pieces(0, u, s, d, stagger + final), A['out'][True]) * \
+        mergeEntry(0).inv()
+    B = node(gB, m1, m2, m3, K)
+    E = {True: edge_plan(0, s, A['out'][True], gB * mergeEntry(0)),
+         False: edge_plan(stagger, s, A['out'][False], gB * mergeEntry(2 * K))}
+    cells = {b: route_cells(E[b], A['out'][b]) for b in (True, False)}
+    if not quiet:
+        print(f'node B at {gB}; lane change {-26 + 4 * (u - d)}')
+    ok = True
+    for x0 in (False, True):
+        for x1 in (False, True):
+            layout = A['cells'] | B['cells'] | cells[True] | cells[False] | \
+                ({A['switch']} if x0 else set()) | ({B['switch']} if x1 else set())
+            F = ({A['w']} if x0 else set()) | ({B['w']} if x1 else set()) | cells[not x0]
+            Gs = node_route(0, m1, m2, m3, K, x0) + E[x0] + \
+                node_route(0 if x0 else 2 * K, m1, m2, m3, K, x1)
+            assert route_cells(Gs, mergeEntry(0)) | F == layout
+            if quiet:
+                import contextlib
+                import io
+                with contextlib.redirect_stdout(io.StringIO()):
+                    end = route_check(Gs, mergeEntry(0), F)
+            else:
+                end = route_check(Gs, mergeEntry(0), F)
+            good = end is not None and end.key() == B['out'][x1].key()
+            ok &= good
+            if not quiet:
+                print(f'x0={int(x0)} x1={int(x1)}: route check {"passes" if good else "FAILS"}; '
+                      f'total time {sum(G["time"] for G in Gs)}')
+    return ok
+
+
 if __name__ == '__main__':
-    args = [int(a) for a in sys.argv[1:]] or [20, 30, 10, 8, 30]
-    main(*args)
+    if sys.argv[1:2] == ['--lanes']:
+        args = [int(a) for a in sys.argv[2:]] or [20, 0]
+        print('all inputs correct' if lanes(*args) else 'SOME INPUT FAILS')
+    elif sys.argv[1:2] == ['--scan']:
+        for diff in range(-40, 41):
+            u, d = max(diff, 0), max(-diff, 0)
+            print(f'lane change {-26 + 4 * diff:5}: {"ok" if lanes(u, d, quiet=True) else "FAILS"}')
+    else:
+        args = [int(a) for a in sys.argv[1:]] or [20, 30, 10, 8, 30]
+        main(*args)

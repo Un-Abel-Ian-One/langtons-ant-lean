@@ -246,6 +246,20 @@ ends as node B's output head for B's bit, whichever edge it left node A on;
 **`chain_highway`**: and runs away. The route checks and layout equalities are computed facts
 (`chain_ok`, `chain_endOK`, `chain_cells`, `chain_end`).
 
+**Lane changes** (`Lpl/Lanes.lean`, `Lpl/LaneChain.lean`, `tools/node_chain.py --lanes`). Edges run
+south-east on lanes `x + y = const`. A step up (left turn, `u` periods north-east, right turn)
+moves a head `74 + 4u` lanes up and `100` along; a step down (right turn, `d` periods south-west,
+left turn) `100 + 4d` lanes down and `74` along. **`edge_end`**: an edge of a road, a step up, a
+road, a step down and a road changes the lane by `-26 + 4(u - d)` and goes `174 + 4(s₀ + s + n)`
+along, for all parameters; so one shape reaches every lane difference `≡ 2 (mod 4)`, up or down.
+**`edgePlan`** computes the edge from a switch output to a merge road, and **`edgePlan_end`**
+proves it ends there (both standard axioms only). **`lanes_reads`**, **`lanes_highway`**: two nodes
+54 lanes apart, connected by planned edges, read both bits for all four inputs. The two edges of
+a switch run 32 lanes apart; the bit-0 edge starts its lane change 60 periods later so that
+neither meets the other's turn cells. Of the lane changes from `-186` to `134`, all but `-34`,
+`-30` and `-26` work this way (the bit-1 edge would end within a few lanes of the bit-0 edge's
+start).
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
@@ -1148,10 +1162,11 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
-`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, the gadget-reach bounds in
-`Lpl/Stair.lean` and `Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the
-check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check
-`skelTree_check` over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general
+`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean` and `Lpl/LaneChain.lean`, the
+gadget-reach bounds in `Lpl/Stair.lean` and `Lpl/Trees.lean`, the arithmetic check
+`layout3_check` in `Lpl/Spacing.lean`, the check `resTree_check` over all 2²¹ inputs in
+`Lpl/CompactChecker.lean`, and the check `skelTree_check` over all 2¹⁵ derivation candidates in
+`Lpl/DerivChecker.lean`. The general
 lemmas in those files use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such
