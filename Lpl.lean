@@ -76,3 +76,5 @@ import Lpl.Lanes
 import Lpl.LaneChain
 import Lpl.Program
 import Lpl.Parity3
+import Lpl.Compose
+import Lpl.Components

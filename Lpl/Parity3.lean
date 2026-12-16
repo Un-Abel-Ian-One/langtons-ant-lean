@@ -1,4 +1,4 @@
-import Lpl.Program
+import Lpl.Components
 
 /-!
 # The ant computes the parity of three bits
@@ -12,8 +12,9 @@ The compiled layout has 5,083 cells (and a switch cell per node, black iff its l
 1); each route has 55 to 58 pieces and takes 309,010 to 363,962 steps.
 
 **`parity3_reads`**: for every input, the ant ends as the head of the sink for the input's parity,
-on that head's whole road; **`parity3_highway`**: and runs away on that sink's highway. The
-checks are computed (`parity3_check`, `native_decide`), one per input.
+on that head's whole road; **`parity3_highway`**: and runs away on that sink's highway. Both follow
+from one computed check of the layout's components (`parity3_catalogue`, `native_decide`), which
+does not depend on the input (`Lpl/Components.lean`).
 -/
 
 set_option linter.style.native false
@@ -28,45 +29,13 @@ theorem parity3_eval (x₀ x₁ x₂ : Bool) :
     parity3.eval [x₀, x₁, x₂] = if (x₀ ^^ x₁ ^^ x₂) then 1 else 0 := by
   cases x₀ <;> cases x₁ <;> cases x₂ <;> rfl
 
-/-! The computed checks, one per input (each replays a route of about 56 pieces). -/
-
 set_option maxHeartbeats 0 in
-theorem parity3_check_000 : parity3.check [false, false, false] = true := by
+-- a computed check replaying every component's route: far beyond the default heartbeats
+/-- **The catalogue check**: 18 components (each node entered on each of its roads, reading each
+bit, with the edge it leaves on; each sink on each of its roads) and 7 objects, checked once for
+all inputs. -/
+theorem parity3_catalogue : parity3.catalogueCheck = true := by
   native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_001 : parity3.check [false, false, true] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_010 : parity3.check [false, true, false] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_011 : parity3.check [false, true, true] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_100 : parity3.check [true, false, false] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_101 : parity3.check [true, false, true] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_110 : parity3.check [true, true, false] = true := by
-  native_decide
-
-set_option maxHeartbeats 0 in
-theorem parity3_check_111 : parity3.check [true, true, true] = true := by
-  native_decide
-
-/-- The computed checks for every input. -/
-theorem parity3_check (x₀ x₁ x₂ : Bool) : parity3.check [x₀, x₁, x₂] = true := by
-  cases x₀ <;> cases x₁ <;> cases x₂
-  exacts [parity3_check_000, parity3_check_001, parity3_check_010, parity3_check_011,
-    parity3_check_100, parity3_check_101, parity3_check_110, parity3_check_111]
 
 /-- **The ant computes the parity of three bits**: it ends as the head of the sink for
 `x₀ ⊕ x₁ ⊕ x₂`, on that head's whole road. -/
@@ -74,13 +43,13 @@ theorem parity3_reads (x₀ x₁ x₂ : Bool) :
     Known (onRoad (Program.sinkHead (parity3.frame 3 (if (x₀ ^^ x₁ ^^ x₂) then 1 else 0))))
       (seed.move (Program.sinkHead (parity3.frame 3 (if (x₀ ^^ x₁ ^^ x₂) then 1 else 0))))
       (run (routeTime (parity3.route [x₀, x₁, x₂])) (parity3.start [x₀, x₁, x₂])) := by
-  have h := parity3.reads [x₀, x₁, x₂] (parity3_check x₀ x₁ x₂)
+  have h := parity3.reads_all parity3_catalogue [x₀, x₁, x₂] rfl
   rwa [Program.outHead, parity3_eval] at h
 
 /-- **And it runs away on that sink's highway.** -/
 theorem parity3_highway (x₀ x₁ x₂ : Bool) :
     IsHighway (run (routeTime (parity3.route [x₀, x₁, x₂])) (parity3.start [x₀, x₁, x₂])) 0 104 :=
-  parity3.highway _ (parity3_check x₀ x₁ x₂)
+  parity3.highway_all parity3_catalogue _ rfl
 
 /-- The two sinks' heads differ, so the ant's final road tells the parity. -/
 theorem parity3_sinks_differ :

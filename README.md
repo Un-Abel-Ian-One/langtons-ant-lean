@@ -270,10 +270,20 @@ cross, at a fixed distance. A sink is a trail and two right turns, after which t
 on the sink's own lane. **`Program.reads`**, **`Program.highway`**: if the computed check for an
 input passes (a route check with the layout's other cells in chunks, each with a bounding box),
 the ant ends as the head of the sink `p.eval xs` on its whole road, and runs away.
+**Checking by components** (`Lpl/Compose.lean`, `Lpl/Components.lean`). A check per input costs
+`2ⁿ` route checks. Instead, every input's route is a chain of components, one per stage: a node
+entered on one of its merge roads, reading one bit, with the edge it leaves on; finally a sink.
+**`route_known_ext`** uses a checked route as one gadget inside a larger state. The catalogue of
+all components is checked once (`catalogueCheck`): each component's own route check; its cells
+belong to its object; its visited cells avoid every other object and the junk of every
+component of an earlier stage (components of one stage are never on one route, so crossing edges
+need no check); a sink's road is clear; the objects are disjoint. That is polynomially many
+checks. **`Program.reads_all`**, **`Program.highway_all`**: if it passes, then for every input the
+ant ends as the head of the sink `p.eval xs` and runs away (an induction over the stages).
 **`parity3_reads`**: the compiled width-2 program for `x₀ ⊕ x₁ ⊕ x₂` (5,083 cells; crossing edges
-between levels 1 and 2), for all eight inputs, ends at the sink for the parity; one computed
-check per input (`parity3_check_000` … `parity3_check_111`). The tool also runs the plain ant on
-every input and finds the same.
+between levels 1 and 2; 18 components, 7 objects) ends at the sink for the parity, for every
+input, from one computed check (`parity3_catalogue`). The tool runs the same checks
+(`--components`) and also the plain ant on every input.
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)

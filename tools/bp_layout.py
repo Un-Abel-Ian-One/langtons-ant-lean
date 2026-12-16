@@ -22,6 +22,7 @@ For every input the tool builds the route (pieces of `Lpl/Route.lean`) and runs 
 check (`routeOK`, `endOK`).
 
 Usage: python3 tools/bp_layout.py [--simulate]   (--simulate: also run the plain ant)
+       python3 tools/bp_layout.py --components (the input-independent per-component checks)
 """
 import contextlib
 import io
@@ -181,6 +182,106 @@ def check(prog, quiet=False, simulate=False):
     return ok, results
 
 
+# ---------------------------------------------------------------- per-component checks
+
+def zone_and_junk(Gs, h):
+    """The cells the route's models visit, and the junk they leave, placed along the route."""
+    from node_chain import model_run
+    zone, junk = set(), set()
+    for G in Gs:
+        g = h * G['start'].inv()
+        traj, J = model_run(G)
+        zone |= {g.ap(q) for q in traj}
+        junk |= {g.ap(q) for q in J}
+        h = g * G['out']
+    return zone, junk
+
+
+def internal_ok(Gs, h, F):
+    """The route check of one component, without the final road check."""
+    from node_chain import model_run
+    past = []
+    for i, G in enumerate(Gs):
+        g = h * G['start'].inv()
+        E = route_cells(Gs[i + 1:], g * G['out']) | F
+        traj, J = model_run(G)
+        for q in traj:
+            p = g.ap(q)
+            if p in E or any(ginv.ap(p) in D for ginv, D in past):
+                return False
+        past.append((g.inv(), J))
+        h = g * G['out']
+    return True
+
+
+def catalogue(prog):
+    """Every component any input can use: (stage, object, pieces, start head, own unused cells)."""
+    lay = layout(prog)
+    levels, L, frames, edges = prog['levels'], lay['L'], lay['frames'], lay['edges']
+    objs, insts = {}, []
+    roads_in = {}
+    for (l, i, b), e in edges.items():
+        roads_in.setdefault((l + 1, e['target']), set()).add(e['road'])
+    roads_in[(0, 0)] = {0}
+    for l in range(L):
+        for i in range(len(levels[l])):
+            nd = node(frames[(l, i)], M1, M2, M3, K)
+            ec = {b: route_cells(edges[(l, i, b)]['pieces'], edges[(l, i, b)]['src']) for b in (0, 1)}
+            objs[(l, i)] = nd['cells'] | {nd['switch']} | ec[0] | ec[1]
+            for k in sorted(roads_in.get((l, i), ())):
+                for b in (0, 1):
+                    Ps = node_route(k, M1, M2, M3, K, bool(b)) + edges[(l, i, b)]['pieces']
+                    h = frames[(l, i)] * mergeEntry(k)
+                    mine = nd['cells'] | ec[0] | ec[1] | ({nd['switch']} if b else set())
+                    insts.append(dict(stage=l, obj=(l, i), Ps=Ps, h=h,
+                                      F=mine - route_cells(Ps, h), name=f'node {l},{i} road {k} bit {b}'))
+    for j in range(len(prog['sinks'])):
+        sk = sink(frames[(L, j)])
+        objs[(L, j)] = sk['cells']
+        for k in sorted(roads_in.get((L, j), ())):
+            Ps, h = sink_route(k), frames[(L, j)] * mergeEntry(k)
+            insts.append(dict(stage=L, obj=(L, j), Ps=Ps, h=h, F=set(), name=f'sink {j} road {k}',
+                              sink=sk['out']))
+    return objs, insts
+
+
+def check_components(prog, quiet=False):
+    """The input-independent checks; True if all pass."""
+    from node_chain import on_road
+    objs, insts = catalogue(prog)
+    for a in insts:
+        a['zone'], a['junk'] = zone_and_junk(a['Ps'], a['h'])
+    ok = True
+
+    def fail(msg):
+        nonlocal ok
+        ok = False
+        if not quiet:
+            print('  FAIL', msg)
+    for a in insts:
+        if not internal_ok(a['Ps'], a['h'], a['F']):
+            fail(f'internal: {a["name"]}')
+        if not route_cells(a['Ps'], a['h']) <= objs[a['obj']]:
+            fail(f'cells outside its object: {a["name"]}')
+        for o, cells in objs.items():
+            if o != a['obj'] and a['zone'] & cells:
+                fail(f'{a["name"]} visits a cell of object {o}')
+        for b in insts:
+            if b['stage'] < a['stage'] and a['zone'] & b['junk']:
+                fail(f'{a["name"]} visits junk of {b["name"]}')
+        if 'sink' in a:
+            for b in insts:
+                if any(on_road(a['sink'], q) for q in b['junk']):
+                    fail(f'junk of {b["name"]} on the road of {a["name"]}')
+            for o, cells in objs.items():
+                if o != a['obj'] and any(on_road(a['sink'], q) for q in cells):
+                    fail(f'object {o} on the road of {a["name"]}')
+    if not quiet:
+        print(f'{len(insts)} components, {len(objs)} objects: '
+              f'{"all checks pass" if ok else "SOME CHECK FAILS"}')
+    return ok
+
+
 def simulate_input(cells, h0, T, out):
     """Run the plain ant for T steps: it must stand on the sink's head, with the road ahead as a
     fresh head's."""
@@ -194,5 +295,8 @@ def simulate_input(cells, h0, T, out):
 
 
 if __name__ == '__main__':
+    if '--components' in sys.argv:
+        check_components(PARITY3)
+        sys.exit(0)
     ok, res = check(PARITY3, simulate='--simulate' in sys.argv)
     print('all inputs correct' if ok else 'SOME INPUT FAILS')

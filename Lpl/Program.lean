@@ -1,4 +1,5 @@
 import Lpl.LaneChain
+import Lpl.Compose
 
 /-!
 # Layered branching programs, compiled to ant layouts
@@ -224,15 +225,26 @@ def route (p : Program) (xs : List Bool) : List Piece := p.routeFrom 0 xs 0 0
 /-- Where the ant starts: on road 0 of the first node. -/
 def startHead (p : Program) : Motion := p.frame 0 0 * mergeEntry 0
 
-/-- The layout, in chunks: every node (with its switch cell black iff its level's bit is 1),
-every sink, every edge's turn cells. -/
-def chunks (p : Program) (xs : List Bool) : List (Finset Pos) :=
-  ((List.range p.levels.length).flatMap fun l =>
-      (List.range (p.width l)).map fun i =>
-        nodeCells (p.frame l i) ∪ if xs.getD l false then {nodeSwitch (p.frame l i)} else ∅) ++
-    ((List.range p.sinks).map fun i => sinkCells (p.frame p.levels.length i)) ++
-    ((List.range p.levels.length).flatMap fun l =>
-      (List.range (p.srcs l).length).map fun j => routeCells (p.edge l j) (p.srcHead l j))
+/-- The cells of node `i` of level `l`, with its switch cell black iff `sw`: the node and the turn
+cells of its two edges. -/
+def nodeObj (p : Program) (l i : ℕ) (sw : Bool) : Finset Pos :=
+  nodeCells (p.frame l i) ∪ (if sw then {nodeSwitch (p.frame l i)} else ∅) ∪
+    routeCells (p.edge l (2 * i)) (p.srcHead l (2 * i)) ∪
+    routeCells (p.edge l (2 * i + 1)) (p.srcHead l (2 * i + 1))
+
+/-- The layout's objects: `(l, i)` is node `i` of level `l`, and `(L, i)` sink `i`, where `L` is the
+number of levels. -/
+def objKeys (p : Program) : List (ℕ × ℕ) :=
+  ((List.range p.levels.length).flatMap fun l => (List.range (p.width l)).map fun i => (l, i)) ++
+    (List.range p.sinks).map fun i => (p.levels.length, i)
+
+/-- An object's cells for input `xs` (a node's switch cell black iff its level's bit is 1). -/
+def objX (p : Program) (xs : List Bool) (o : ℕ × ℕ) : Finset Pos :=
+  if o.1 < p.levels.length then p.nodeObj o.1 o.2 (xs.getD o.1 false)
+  else sinkCells (p.frame p.levels.length o.2)
+
+/-- The layout, in chunks: one per object. -/
+def chunks (p : Program) (xs : List Bool) : List (Finset Pos) := p.objKeys.map (p.objX xs)
 
 /-- The start state for input `xs`. -/
 def start (p : Program) (xs : List Bool) : State :=
