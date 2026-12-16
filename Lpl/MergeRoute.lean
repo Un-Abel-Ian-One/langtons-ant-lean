@@ -51,9 +51,6 @@ theorem route_facts {k T : ℕ} (hr : (k, T) ∈ routeRoads) :
   simp only [routeRoads, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hr
   rcases hr with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> native_decide
 
-theorem State.addBlack_empty (s : State) : s.addBlack ∅ = s :=
-  State.ext' rfl rfl (by simp [State.addBlack])
-
 /-- **Two roads, one head.** Arriving on either road, after the merge and the right turn the ant
 is the same head `mergeExit * gR`, clean on its whole half-plane ahead. -/
 theorem merged_route {k T : ℕ} (hr : (k, T) ∈ routeRoads) :

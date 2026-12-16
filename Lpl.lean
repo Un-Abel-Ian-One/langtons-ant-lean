@@ -69,3 +69,6 @@ import Lpl.KnownRegion
 import Lpl.Merge
 import Lpl.LocalGadgets
 import Lpl.MergeRoute
+import Lpl.Switch
+import Lpl.Route
+import Lpl.NodeChain

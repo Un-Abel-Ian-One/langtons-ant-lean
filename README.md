@@ -224,6 +224,28 @@ trail, a right turn sends the merged head north-east, and from either road the a
 **same** head, all debris behind it (**`merged_route_highway`**: and runs away). The set
 conditions are the finite facts `route_facts`.
 
+**The switch** (`Lpl/Switch.lean`): a node of a branching program. The input bit is the colour
+of one cell in front of a head going south-west. Bit 1 (black) is the left turn; for bit 0
+(white) the highway runs on for `K` periods to a second left-turn cell and leaves on a parallel
+lane. **`road_at`** is the straight road, locally, for every length (from `seed_periods`, standard
+axioms only), with its debris behind the new head (`road_debris_behind`). **`switch_at`**: for
+every `K ≥ 1`, at any rigid motion, either bit turns the head into that bit's head, known on the
+region minus what the switch leaves behind. **`switch_head`**, **`switch_highway`**: from the bare
+switch layout both edges are clean heads and run away. These add no finite facts beyond the
+left turn's (`modelL_head`, `modelL_reads`, and the reach bound `modelL_aC`).
+
+**Routes, and two connected nodes** (`Lpl/Route.lean`, `Lpl/NodeChain.lean`,
+`tools/node_chain.py`). A route is a list of pieces (roads, turns, merges), each placed where the
+head before it stands. **`route_known`**: one Boolean check (`routeOK`: every cell a piece's model
+visits avoids the junk of all earlier pieces and the layout cells still to come) gives the
+route's final head, known everywhere off the junk; **`route_strip`**, **`route_highway`**: if no junk
+lies on the final head's road, the ant is that head on its whole road and runs away. A **node**
+is a conveyor trail, three right turns and a switch; its two edges arrive at a translated node
+on its roads 0 and 16. **`chain_reads`**: for all four inputs of two connected nodes, the ant
+ends as node B's output head for B's bit, whichever edge it left node A on;
+**`chain_highway`**: and runs away. The route checks and layout equalities are computed facts
+(`chain_ok`, `chain_endOK`, `chain_cells`, `chain_end`).
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
@@ -1126,8 +1148,8 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 `Quot.sound`), **except** those in `Lpl/ClassicHighway.lean`, the checker files
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
-`Lpl/MergeRoute.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
-`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the
+`Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, the gadget-reach bounds in
+`Lpl/Stair.lean` and `Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the
 check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check
 `skelTree_check` over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general
 lemmas in those files use only the standard axioms. These replay thousands

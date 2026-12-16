@@ -49,6 +49,9 @@ theorem known_off_debris {A B : State} (hp : B.pos = A.pos) (hh : B.heading = A.
   simp only [debris, Finset.mem_union, Finset.mem_sdiff, not_or, not_and, not_not] at hq
   exact ⟨hq.1, hq.2⟩
 
+theorem State.addBlack_empty (s : State) : s.addBlack ∅ = s :=
+  State.ext' rfl rfl (by simp [State.addBlack])
+
 /-- Adding the same cells to both sides keeps agreement. -/
 theorem Known.addBlack {U : Pos → Prop} {M s : State} (h : Known U M s) (E : Finset Pos) :
     Known U (M.addBlack E) (s.addBlack E) := by
