@@ -1400,6 +1400,30 @@ procedure says `true` exactly when the formula is provable, so monadic provabili
 **`monadic_iff_ant`**: and exactly when an ant accepts it. Example: `allImp_provable`, a proof
 found by deciding.
 
+**First-order proof search** (`tools/fo_search.py`). A formula goes in; a derivation for the
+checker of `Lpl/FOL.lean` comes out, checked by a copy of `checkDeriv`, and the kernel can check
+it too. The search is an analytic tableau that refutes the negation: `¬¬A` adds `A`, `¬(A → B)`
+adds `A` and `¬B`, `A → B` splits; `∀A` is instantiated with the branch's variables in rounds,
+under a budget raised step by step; `¬∀A` lifts the whole branch and adds `¬A`, so with de Bruijn
+variables the new variable 0 is the witness and nothing has to be renamed. By the completeness
+theorem the search succeeds on every valid formula, given time; on others it may run forever, as
+it must (Church). A closed branch `G₁, …, Gₙ` becomes a proof of `G₁ → (… → (Gₙ → ⊥))`, with
+`⊥ = ¬(p → p)` for a fixed closed atom, and each tableau rule a few derived rules: modus ponens and
+reductio under hypotheses, and generalization under hypotheses through `∀` over `→` (as
+`all_chain`). Only the hypotheses a subtree uses are kept, and steps whose results are unused are
+dropped. The proofs are long, from 396 lines for `P(v) → P(v)` to a few thousand (1,186 for the
+quantifier swap, which takes 13 lines by hand); the kernel checks them in chunks of 100 lines
+(`checkDeriv_append`), each chunk its own theorem. `LplCerts/FOSearch/`: the quantifier swap
+`(∀x ∀y R(x,y)) → ∀y ∀x R(x,y)` and the drinker paradox `∃x (P(x) → ∀y P(y))`, found by the
+search and checked by the kernel (`searchSwap_checks`, `searchDrinker_checks`; about 4.5 minutes
+and 3.5 GB each).
+
+```sh
+python3 tools/fo_search.py '(exists x. forall y. R(x,y)) -> forall y. exists x. R(x,y)'
+python3 tools/fo_search.py --examples
+python3 tools/fo_search.py --lean NAME --module LplCerts/FOSearch/NAME.lean 'FORMULA'
+```
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
