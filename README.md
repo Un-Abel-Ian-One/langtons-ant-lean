@@ -1372,7 +1372,33 @@ formula that is not valid fails in a structure with at most `2^k` elements (Löw
 model property). By soundness, every provable monadic formula passes (`provable_decideM`), and
 what fails is not provable (`not_provable_of_decideM`). Examples, by the kernel: `∀x P x → ∃x P x`
 and `∀x (P x → Q x) → (∀x P x → ∀x Q x)` are valid; `∃x P x → ∀x P x` is not provable. The other
-direction, valid ⇒ provable, is the completeness theorem, still to come.
+direction, valid ⇒ provable, is the completeness theorem below.
+
+**The completeness theorem** (`Lpl/FOLTaut.lean`, `Lpl/FOLCompleteness.lean`, standard axioms
+only). **`completeness`**: every valid first-order formula is provable; with soundness,
+**`provable_iff_valid`**. The proof is Henkin's, with de Bruijn variables standing in for the new
+constants.
+
+* **Tautologies are provable** (`taut_provable`): read the atoms and `∀`-formulas of a formula as
+  propositional letters; if the result is a tautology, the propositional completeness theorem
+  (`Lpl/Kalmar.lean`) proves its skeleton, and every propositional proof gives a first-order one
+  (`provable_ofForm`). This turns the propositional bookkeeping into truth-table checks.
+* **Renaming** (`Provable.rename`): provability is closed under renaming the free variables; so a
+  variable that is not free anywhere can be generalized (`gen_fresh`).
+* **The Henkin set** (`Delta`): from `¬φ` with `φ` unprovable, go through all formulas (Lean derives
+  an enumeration, `Encodable`), adding each formula if that stays consistent and its negation
+  otherwise, with a witness `¬ψ[c]` for `¬∀ψ`. Every stage is a finite list, so a variable `c` above
+  all the free variables so far is fresh, and the witness keeps the set consistent
+  (`cons_witness`). The union is consistent, complete, closed and has witnesses.
+* **The term model** (`termModel`): the variables, with the atoms in the set. **`truth`**: a
+  formula holds there exactly when it is in the set. The set contains `¬φ`, so `φ` is not valid.
+
+**Consequences** (`Lpl/FOLValid.lean`). **`valid_iff_ant`**: a first-order formula is valid exactly
+when some ant layout has an input on which the ant ends on the head of sink 1, the first-order
+version of `tautology_iff_ant`. **`decideM_iff_provable`**: for monadic formulas the decision
+procedure says `true` exactly when the formula is provable, so monadic provability is decidable;
+**`monadic_iff_ant`**: and exactly when an ant accepts it. Example: `allImp_provable`, a proof
+found by deciding.
 
 ## Experiments (Python, in `tools/`)
 

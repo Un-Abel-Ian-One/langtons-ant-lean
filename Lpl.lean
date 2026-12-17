@@ -118,3 +118,6 @@ import Lpl.FOLAnt
 import Lpl.CmdSize
 import Lpl.FOLSize
 import Lpl.Monadic
+import Lpl.FOLTaut
+import Lpl.FOLCompleteness
+import Lpl.FOLValid
