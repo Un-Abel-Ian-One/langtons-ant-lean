@@ -1285,6 +1285,31 @@ Derivation lengths, in lines:
 | `((A → B) → A) → A` | 7,607 | 287 | 120 |
 | `((A → B) → C) → ((C → A) → A)` | 87,882 | 564 | 144 |
 
+## First-order logic: a Hilbert system and its checker
+
+`Lpl/FOL.lean` (standard axioms only) goes beyond propositional logic. The language has relation
+symbols of any arity, no function symbols and no equality. Variables are **de Bruijn indices**: in
+`∀ φ`, index 0 of `φ` is the bound variable. No variable is ever captured, so the side conditions
+of the usual quantifier axioms become plain renamings (`Formula.rename`).
+
+* **Semantics**: a structure (`Str`) is a type with a relation for each symbol; `Realize` is truth
+  under an assignment of the variables; `Valid` is truth in every structure under every
+  assignment.
+* **The system** (`Provable`, Mendelson's in de Bruijn form): instances of the propositional
+  schemas K, S, CP with first-order formulas substituted (`propAx`, reusing `schema`);
+  **∀-elimination** `∀ φ → φ[y]` (`allEAx`); **∀ over →** `∀ (φ↑ → ψ) → (φ → ∀ ψ)`, where `φ↑`
+  shifts `φ`'s variables so that it does not mention the bound one (`allDAx`); **modus ponens**;
+  and **generalization**, from `φ` infer `∀ φ`.
+* **`soundness`**: every provable formula is valid.
+* **The checker** (`checkDeriv`): as in the propositional case, with lines justified by the new
+  axioms or by generalization of an earlier line. **`checkDeriv_sound`**: every line of a checked
+  derivation is provable; **`provable_iff_deriv`**: a formula is provable exactly when it is the
+  last line of a checked derivation.
+* **Examples**: `∀x P x → ∀x P x` (`allId_checks`, 4 lines) and the quantifier swap
+  `∀x ∀y R x y → ∀y ∀x R x y` (`swap_checks`, 13 lines), both checked by the kernel;
+  `not_provable_upgrade`: `P x → ∀x P x` is not provable, since it fails in a two-element
+  structure.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.

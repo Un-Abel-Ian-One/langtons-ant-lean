@@ -109,3 +109,4 @@ import Lpl.JoinProofs
 import Lpl.Final
 import Lpl.JoinSize
 import Lpl.ProverAnt
+import Lpl.FOL
