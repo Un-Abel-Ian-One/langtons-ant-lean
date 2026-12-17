@@ -14,3 +14,4 @@ import LplCerts.ImpCases
 import LplCerts.Peirce
 import LplCerts.PeirceChain
 import LplCerts.Condensed
+import LplCerts.Condensed23

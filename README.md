@@ -1136,11 +1136,24 @@ apart, and proves `X` under the unifier.
 | `¬¬A → A` | 21 | **17** (`dnElim_shortest`) |
 | `A → ¬¬A` | 23 | **19** (`dnIntro_shortest`) |
 | `(¬A → A) → A` | 25 | **19** (`clavius_shortest`) |
+| `(A → B) → (¬B → ¬A)` | ≥ 71 | **≥ 25** (`contrapose_ge`) |
+| `A → (¬B → ¬(A → B))` | ≥ 89 | **≥ 25** (`impNegImp_ge`) |
+| `(A → B) → ((¬A → B) → B)` | ≥ 209 | **≥ 25** (`impCases_ge`) |
+| `((A → B) → A) → A` | ≥ 121 | **≥ 25** (`peirce_ge`) |
+| `((A → B) → C) → ((C → A) → A)` | ≥ 145 | **≥ 25** (`peirceChain_ge`) |
 
 Each `_shortest` theorem says both things: a proof tree of that size exists, and none is
 smaller. So the menu matters: the shortest proof of `¬¬A → A` (17 lines) uses the instance
 `(¬A → ¬(A → ¬¬A)) → ((A → ¬¬A) → A)` of CP, with `A → ¬¬A` substituted for `A`, a formula that
 is not among the deduction theorem's building blocks nor part of any of them.
+
+The lower bounds of 25 come from a second certificate, `LplCerts/Condensed23/`, covering proof
+sizes up to 23: 197,480 most general theorems and 1,318,101 pairs, in 511 job files and a 25 MB
+data file (the generator packs codes of variable length, `--per-leaf=32`, and cuts the tables into
+parts, `--split=512`). Checking it took about 9½ hours on two machines, one module at a time, with
+at most about 7 GB per module. Nothing shorter than 25 proves any of these five over all axiom
+instances; what their shortest proofs are, between 25 and the bounds over the building blocks, is
+open.
 
 ## A verified prover
 
