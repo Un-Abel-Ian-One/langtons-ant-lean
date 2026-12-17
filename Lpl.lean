@@ -100,3 +100,5 @@ import Lpl.ChannelSep
 import Lpl.EdgeNodeSep
 import Lpl.NodePartSep
 import Lpl.NodePartApart
+import Lpl.SinkFacts
+import Lpl.SinkSep
