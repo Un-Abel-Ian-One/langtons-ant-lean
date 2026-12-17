@@ -82,3 +82,4 @@ import Lpl.PieceTable
 import Lpl.ReadMany
 import Lpl.Joins
 import Lpl.And3
+import Lpl.DerivEncoding
