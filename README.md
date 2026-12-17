@@ -1407,12 +1407,14 @@ it too. Two searches run, and the shorter proof is kept:
 * **Backward chaining**: to prove `A → B`, assume `A`; to prove `∀A`, prove `A` over the lifted
   hypotheses and generalize; otherwise use a hypothesis, or one whose instance
   `A₁ → … → Aₘ → goal` has premises proved the same way; `¬A` by refuting `A`; a contradiction from
-  `X` and an instance `¬X`; an atom, last, by reductio.
+  `X` and an instance `A₁ → … → Aₘ → ¬X`; an atom, last, by reductio. A hypothesis also says what
+  follows from it at once: `¬(A → B)` gives `A` and `¬B`, `¬¬A` gives `A`.
 * **An analytic tableau**, complete: it refutes the negation of what is left of the goal. `¬¬A`
   adds `A`, `¬(A → B)` adds `A` and `¬B`, `A → B` splits; `∀A` is instantiated with the branch's
   variables in rounds, under a budget raised step by step; `¬∀A` lifts the whole branch and adds
   `¬A`, so with de Bruijn variables the new variable 0 is the witness and nothing has to be
-  renamed. By the completeness theorem it succeeds on every valid formula, given time; on others it
+  renamed; a split with a branch that closes at once is preferred, and becomes modus ponens. By
+  the completeness theorem it succeeds on every valid formula, given time; on others it
   may run forever, as it must (Church).
 
 A closed branch `G₁, …, Gₙ` becomes a proof of `G₁ → (… → (Gₙ → ⊥))`, `⊥ = ¬(p → p)` for a fixed
@@ -1425,13 +1427,19 @@ reductio, double negation) are the shortest proofs over all axiom instances, fou
 
 | formula | first version | now |
 |---|---|---|
-| `(∀x ∀y R(x,y)) → ∀y ∀x R(x,y)` | 2,078 | 13 (the proof by hand in `Lpl/FOL.lean` has 13) |
-| `(∀x (P(x) → Q(x))) → (∀x P(x)) → ∀x Q(x)` | 2,599 | 58 |
-| `(∀x P(x)) → ∃x P(x)` | 926 | 115 |
-| `(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)` | 2,478 | 234 |
-| `∃x (P(x) → ∀y P(y))` (drinker) | 2,802 | 241 |
-| `¬∃x ∀y (R(y,x) ↔ ¬R(y,y))` (barber) | 3,295 | 257 |
-| `(∃x P(x) → ∃x Q(x)) → ∃x (P(x) → Q(x))` | 7,596 | 465 |
+| `(∀x ∀y R(x,y)) → ∀y ∀x R(x,y)` | 1,186 | 13 (the proof by hand in `Lpl/FOL.lean` has 13) |
+| `(∀x (P(x) → Q(x))) → (∀x P(x)) → ∀x Q(x)` | 2,271 | 58 |
+| `(∀x P(x)) → ∃x P(x)` | 819 | 115 |
+| `∃x (P(x) → ∀y P(y))` (drinker) | 1,137 | 135 |
+| `(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)` | 1,630 | 234 |
+| `¬∃x ∀y (R(y,x) ↔ ¬R(y,y))` (barber) | 2,287 | 239 |
+| `((∃x P(x)) → ∃x Q(x)) → ∃x (P(x) → Q(x))` | 2,815 | 445 |
+
+("First version": the tool as first committed.) The last examples are classical: `∃` is `¬∀¬`,
+and their proofs need reductio and double negation, which cost 11 to 45 lines each in this
+system; the shortest proofs over all axiom instances of `(A → ¬(B → B)) → ¬A` and
+`¬(A → B) → A` are longer than 21 (`tools/condensed.py`), and modus ponens under `k` hypotheses
+costs about `10k` lines.
 
 The kernel checks a derivation in chunks of 100 lines (`checkDeriv_append`), each chunk its own
 theorem. `LplCerts/FOSearch/`: the quantifier swap, the drinker, the barber and

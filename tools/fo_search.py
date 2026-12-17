@@ -12,6 +12,7 @@ The search is an analytic tableau that refutes the negation of the formula:
   * ~~A adds A; ~(A -> B) adds A and ~B; A -> B splits into ~A | B;
   * ~forall A adds a witness: with de Bruijn variables the whole branch is lifted and ~A added,
     so variable 0 is the new witness and nothing has to be renamed;
+  * a split with a branch that closes at once is preferred (it becomes modus ponens);
   * forall A is instantiated with the variables of the branch, all at once in rounds, under a
     budget raised step by step (iterative deepening). The search always succeeds on valid
     formulas, given time (the completeness theorem); on others it may run forever, which is
@@ -19,9 +20,10 @@ The search is an analytic tableau that refutes the negation of the formula:
 
 Before the tableau, a direct prover tries backward chaining: to prove A -> B assume A; to prove
 forall A, prove A over the lifted hypotheses and generalize; otherwise use a hypothesis, or one
-whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A; a
-contradiction from X and an instance ~X; an atom, last, by reductio. Both are tried and the
-shorter proof is kept.
+whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A (or
+~~A); a contradiction from X and an instance A1 -> ... -> Am -> ~X; an atom, last, by reductio.
+A hypothesis also says what follows at once: ~(A -> B) gives A and ~B, ~~A gives A (views).
+Both searches run and the shorter proof is kept.
 
 A closed tableau becomes a Hilbert derivation: a branch G1, ..., Gn is refuted by a proof of the
 chain G1 -> (G2 -> ... -> bot), bot = ~(p -> p) for a fixed closed atom p. The goal's leading ->
@@ -174,8 +176,9 @@ TEMPLATES = {
 class Deriv:
     """A derivation being built: each formula is proved once and reused."""
 
-    def __init__(self, nimp_by_raa=True):
+    def __init__(self, nimp_by_raa=True, neg_by_raa=False):
         self.nimp_by_raa = nimp_by_raa             # how to use ~(A -> B): see translate
+        self.neg_by_raa = neg_by_raa               # how direct proves ~A: see direct
         self.lines = []
         self.at = {}
         self.memo = {}
@@ -463,13 +466,17 @@ def refute(branch, budget, done, stats):
         if f[0] == 'neg' and f[1][0] == 'all' and i not in done:
             c = refute([lift(g) for g in branch] + [Neg(f[1][1])], budget, done | {i}, stats)
             return c and ('nall', i, c)
-    for i, f in enumerate(branch):
-        if f[0] == 'imp' and Neg(f[1]) not in have and f[2] not in have:
-            left = refute(branch + [Neg(f[1])], budget, done, stats)
-            if left is None:
-                return None
-            right = refute(branch + [f[2]], budget, done, stats)
-            return right and ('imp', i, left, right)
+    imps = [i for i, f in enumerate(branch)
+            if f[0] == 'imp' and Neg(f[1]) not in have and f[2] not in have]
+    # prefer a split with a branch that closes at once (A present, or ~B present)
+    imps.sort(key=lambda i: not (branch[i][1] in have or Neg(branch[i][2]) in have))
+    for i in imps:
+        f = branch[i]
+        left = refute(branch + [Neg(f[1])], budget, done, stats)
+        if left is None:
+            return None
+        right = refute(branch + [f[2]], budget, done, stats)
+        return right and ('imp', i, left, right)
     if budget > 0:
         new = []
         for i, f in enumerate(branch):
@@ -561,9 +568,15 @@ def translate(D, branch, node, memo):
             return translate(D, branch + [Neg(a)], node[2], memo)
         if n not in needs(node[3], n + 1, memo):
             return translate(D, branch + [b], node[3], memo)
-        left, _ = child(branch + [Neg(a)], node[2], [n])            # gs ->* (~A -> bot)
+        if node[2][0] == 'close' and a in gs:        # ~A closes against A: modus ponens
+            a_ = D.hyp(gs, gs.index(a))
+        else:
+            left, _ = child(branch + [Neg(a)], node[2], [n])        # gs ->* (~A -> bot)
+            a_ = D.raa(gs, left)
+        b_ = D.chain_mp(gs, D.hyp(gs, at[node[1]]), a_)              # gs ->* B
+        if node[3][0] == 'close' and Neg(b) in gs:   # B closes against ~B
+            return D.contra(gs, b_, D.hyp(gs, gs.index(Neg(b)))), ctx
         right, _ = child(branch + [b], node[3], [n])                # gs ->* (B -> bot)
-        b_ = D.chain_mp(gs, D.hyp(gs, at[node[1]]), D.raa(gs, left))
         return D.chain_mp(gs, right, b_), ctx
     if k == 'nall':
         a = branch[node[1]][1][1]
@@ -630,10 +643,44 @@ def instances(D, gs, i, terms_):
     return line, f
 
 
+def views(body):
+    """What a hypothesis says: itself; for ~(A -> B) also A and ~B; for ~~A also A; again for
+    those. Each with the steps that get it: 'nl', 'nr', 'dne'."""
+    yield body, ()
+    if body[0] == 'neg' and body[1][0] == 'imp':
+        for v, st in views(body[1][1]):
+            yield v, ('nl',) + st
+        for v, st in views(Neg(body[1][2])):
+            yield v, ('nr',) + st
+    if body[0] == 'neg' and body[1][0] == 'neg':
+        for v, st in views(body[1][1]):
+            yield v, ('dne',) + st
+
+
+def apply_steps(D, gs, line, f, steps):
+    for st in steps:
+        if st == 'nl':
+            lemma, f = D.nimp_left(f[1][1], f[1][2]), f[1][1]
+        elif st == 'nr':
+            lemma, f = D.nimp_right(f[1][1], f[1][2]), Neg(f[1][2])
+        else:
+            lemma, f = D.dne(f[1][1]), f[1][1]
+        line = D.chain_mp(gs, D.chain_lift(lemma, gs), line)
+    return line, f
+
+
+def strip_all(h):
+    k = 0
+    while h[0] == 'all':
+        k, h = k + 1, h[1]
+    return k, h
+
+
 def direct(D, gs, goal, depth):
-    """A short proof of gs ->* goal by backward chaining, or None: use a hypothesis, or one
-    whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A;
-    bot from X and ~X; an atom, last, by reductio."""
+    """A short proof of gs ->* goal by backward chaining, or None: use a hypothesis (or what it
+    says: views), or one whose instance A1 -> ... -> Am -> goal has premises proved the same way;
+    ~A by refuting A (or, with D.neg_by_raa, ~~A); bot from X and an instance ~X; an atom, last,
+    by reductio."""
     if goal in gs:
         return D.hyp(gs, gs.index(goal))
     if goal[0] == 'imp':
@@ -643,47 +690,61 @@ def direct(D, gs, goal, depth):
         return r if r is None else D.gen_chain(gs, r)
     if depth == 0:
         return None
-    if goal == BOT:                               # a contradiction: X and an instance ~X
+    if goal == BOT:            # a contradiction: X and an instance A1 -> ... -> Am -> ~X
         cands = terms(gs)
         for i, h in enumerate(gs):
-            k, body = 0, h
-            while body[0] == 'all':
-                k, body = k + 1, body[1]
-            if body[0] != 'neg':
-                continue
-            for ts in itertools.product(cands, repeat=k):
-                line, f = instances(D, gs, i, ts)
-                sub = direct(D, gs, f[1], depth - 1)
-                if sub is not None:
-                    return D.contra(gs, sub, line)
+            k, body = strip_all(h)
+            for v, steps in views(body):
+                m, c = 0, v
+                while c[0] == 'imp':
+                    m, c = m + 1, c[2]
+                if c[0] != 'neg' or (steps and m):
+                    continue
+                for ts in itertools.product(cands, repeat=k):
+                    line, f = instances(D, gs, i, ts)
+                    line, f = apply_steps(D, gs, line, f, steps)
+                    for _ in range(m):
+                        sub = direct(D, gs, f[1], depth - 1)
+                        if sub is None:
+                            break
+                        line, f = D.chain_mp(gs, line, sub), f[2]
+                    else:
+                        sub = direct(D, gs, f[1], depth - 1)
+                        if sub is not None:
+                            return D.contra(gs, sub, line)
         return None
     if goal[0] == 'neg':
-        r = direct(D, gs + [goal[1]], BOT, depth)
-        if r is not None:
-            return D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r)
+        if D.neg_by_raa:
+            r = direct(D, gs + [Neg(goal)], BOT, depth)
+            if r is not None:
+                return D.raa(gs, r)
+        else:
+            r = direct(D, gs + [goal[1]], BOT, depth)
+            if r is not None:
+                return D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r)
     for i, h in enumerate(gs):
-        k, body = 0, h
-        while body[0] == 'all':
-            k, body = k + 1, body[1]
-        prem, concl = [], body
-        while True:
-            b = match(concl, goal, k)
-            if b is not None:
-                line, f = instances(D, gs, i, [b.get(k - 1 - j, 0) for j in range(k)])
-                ok = True
-                for _ in prem:
-                    sub = direct(D, gs, f[1], depth - 1)
-                    if sub is None:
-                        ok = False
-                        break
-                    line = D.chain_mp(gs, line, sub)
-                    f = f[2]
-                if ok and f == goal:
-                    return line
-            if concl[0] != 'imp':
-                break
-            prem.append(concl[1])
-            concl = concl[2]
+        k, body = strip_all(h)
+        for view, steps in views(body):
+            prem, concl = [], view
+            while True:
+                b = match(concl, goal, k) if not steps or not prem else None
+                if b is not None:
+                    line, f = instances(D, gs, i, [b.get(k - 1 - j, 0) for j in range(k)])
+                    line, f = apply_steps(D, gs, line, f, steps)
+                    ok = True
+                    for _ in prem:
+                        sub = direct(D, gs, f[1], depth - 1)
+                        if sub is None:
+                            ok = False
+                            break
+                        line = D.chain_mp(gs, line, sub)
+                        f = f[2]
+                    if ok and f == goal:
+                        return line
+                if concl[0] != 'imp':
+                    break
+                prem.append(concl[1])
+                concl = concl[2]
     if goal[0] == 'atom':                          # reductio: refute ~goal
         r = direct(D, gs + [Neg(goal)], BOT, depth - 1)
         if r is not None:
@@ -711,9 +772,14 @@ def goal_frames(phi):
 def prove(phi, max_rounds=6, limit=200000):
     """A derivation of phi (list of (formula, justification)), or None."""
     stats = {'nodes': 0, 'limit': limit}
-    D = Deriv()
-    r = direct(D, [], phi, 3)                       # backward chaining: short when it works
-    best = prune(D.lines, r) if r is not None else None
+    best = None
+    for mode in (False, True):                      # backward chaining: short when it works
+        D = Deriv(neg_by_raa=mode)
+        r = direct(D, [], phi, 3)
+        if r is not None:
+            lines = prune(D.lines, r)
+            if best is None or len(lines) < len(best):
+                best = lines
     gs, goal, gens = goal_frames(phi)
     start = gs + [Neg(goal)]
     tree = None
@@ -973,7 +1039,7 @@ EXAMPLES = [
     '(forall x. (P(x) -> Q(x))) -> (forall x. P(x)) -> forall x. Q(x)',
     '(forall x. P(x)) -> exists x. P(x)',
     '~(exists x. forall y. (R(y,x) <-> ~R(y,y)))',
-    '(exists x. P(x) -> exists x. Q(x)) -> exists x. (P(x) -> Q(x))',
+    '((exists x. P(x)) -> exists x. Q(x)) -> exists x. (P(x) -> Q(x))',
     'forall x. (P(x) | ~P(x))',
     'P(v) -> P(v)',
 ]
