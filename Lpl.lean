@@ -96,3 +96,4 @@ import Lpl.EdgeOK
 import Lpl.NodeFacts
 import Lpl.EdgeEnd
 import Lpl.EdgeRegions
+import Lpl.ChannelSep
