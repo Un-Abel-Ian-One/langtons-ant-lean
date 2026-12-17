@@ -88,3 +88,5 @@ import Lpl.Auto
 import Lpl.RegProg
 import Lpl.EncProg
 import Lpl.EncSize
+import Lpl.Move
+import Lpl.PieceBoxes
