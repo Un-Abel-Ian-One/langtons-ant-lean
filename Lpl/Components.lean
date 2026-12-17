@@ -255,9 +255,26 @@ theorem wellFormed_facts {p : Program} (hc : p.catalogueCheck = true) :
 theorem width_last (p : Program) : p.width p.levels.length = p.sinks := by
   simp [width]
 
+/-- **What the composition needs**: the program is well formed, its objects are disjoint, and every
+component of the catalogue has its facts. The catalogue check gives it by computation
+(`sound_of_check`); `Lpl/Assembly.lean` gives it for every well-formed program. -/
+structure Sound (p : Program) : Prop where
+  wf : 0 < p.width 0 ∧ ∀ l < p.levels.length, ∀ i < p.width l, ∀ b : Bool,
+      let j := 2 * i + if b then 0 else 1
+      j < (p.srcs l).length ∧
+        p.tgtOf l j = (if b then ((p.levels.getD l []).getD i (0, 0)).2
+          else ((p.levels.getD l []).getD i (0, 0)).1) ∧
+        p.tgtOf l j < p.width (l + 1)
+  disj : ∀ {o₁ o₂ : ℕ × ℕ}, o₁ ∈ p.objKeys → o₂ ∈ p.objKeys → o₁ ≠ o₂ →
+    Disjoint (p.objAll o₁) (p.objAll o₂)
+  comps : ∀ {c : Comp}, c ∈ p.catalogue → CompFacts p c
+
+theorem sound_of_check {p : Program} (hc : p.catalogueCheck = true) : p.Sound :=
+  ⟨wellFormed_facts hc, objects_disjoint hc, compFacts hc⟩
+
 /-- **The induction over stages.** Components are introduced as opaque names, with only the
 equations needed: unfolding one would make Lean compute the merge's trail. -/
-theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
+theorem stages (p : Program) (hS : p.Sound) (xs : List Bool) :
     ∀ (m l i k : ℕ) (Done : List Comp) (R : Finset Pos) (s : State),
     l + m = p.levels.length → i < p.width l → k ∈ p.roadsIn l i →
     (∀ c ∈ Done, c ∈ p.catalogue ∧ c.stage < l) →
@@ -277,7 +294,7 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     rw [width_last] at hi
     obtain ⟨c, hcdef⟩ : ∃ c, c = p.sinkComp i k := ⟨_, rfl⟩
     have hm : c ∈ p.catalogue := hcdef ▸ mem_catalogue_sink hi hk
-    have hf := compFacts hc hm
+    have hf := hS.comps hm
     have hown : p.objX xs (p.levels.length, i) = c.own := by
       rw [hcdef]; simp [objX, sinkComp]
     have hstage : c.stage = p.levels.length := by rw [hcdef]; rfl
@@ -318,7 +335,7 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     intro l i k Done R s hl hi hk hDone hR1 hR2 hs
     have hlL : l < p.levels.length := by omega
     set b := p.bitAt xs l i with hbdef
-    obtain ⟨hwf0, hw⟩ := wellFormed_facts hc
+    obtain ⟨hwf0, hw⟩ := hS.wf
     obtain ⟨hj, htgt, ht⟩ := hw l hlL i hi b
     obtain ⟨j, hjdef⟩ : ∃ j, j = 2 * i + if b then 0 else 1 := ⟨_, rfl⟩
     rw [← hjdef] at hj htgt ht
@@ -326,7 +343,7 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
     rw [← htdef] at htgt ht
     obtain ⟨c, hcdef⟩ : ∃ c, c = p.nodeComp l i k b := ⟨_, rfl⟩
     have hm : c ∈ p.catalogue := hcdef ▸ mem_catalogue_node b hlL hi hk
-    have hf := compFacts hc hm
+    have hf := hS.comps hm
     have hown : p.objX xs (l, i) = c.own := by
       rw [hcdef]; simp only [objX, hlL, ↓reduceIte]; rfl
     have hstage : c.stage = l := by rw [hcdef]; rfl
@@ -387,16 +404,16 @@ theorem stages (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
       rw [Finset.mem_sdiff, Finset.mem_union]
       refine ⟨Or.inr (h3 hq), fun hq' => ?_⟩
       have hne : o ≠ (l + 1, t) := by rintro rfl; simp at hlt
-      exact Finset.disjoint_left.1 (objects_disjoint hc ho hnext hne)
+      exact Finset.disjoint_left.1 (hS.disj ho hnext hne)
         (objX_sub p xs o hq) (objX_sub p xs _ hq')
     · exact ⟨fun c' hc' => hq c' (List.mem_cons_of_mem _ hc'), hq c List.mem_cons_self⟩
 
 /-- **The ant runs the program, for every input**, if the catalogue check passes: it ends as the
 head of the sink `p.eval xs`, on that head's whole road. -/
-theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
+theorem reads_sound (p : Program) (hS : p.Sound) (xs : List Bool) :
     Known (onRoad (p.outHead xs)) (seed.move (p.outHead xs))
       (run (routeTime (p.route xs)) (p.start xs)) := by
-  have h0 := (wellFormed_facts hc).1
+  have h0 := hS.wf.1
   have hkey : ((0 : ℕ), (0 : ℕ)) ∈ p.objKeys := by
     by_cases hL : 0 < p.levels.length
     · exact mem_objKeys_node hL h0
@@ -414,7 +431,7 @@ theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) 
         (p.objX xs (0, 0) ∪ (U \ p.objX xs (0, 0)))) (p.start xs) := by
     rw [← hU]
     exact (ShiftedCopy.refl _ _).mono fun _ _ => trivial
-  have h := stages p hc xs p.levels.length 0 0 0 [] (U \ p.objX xs (0, 0)) (p.start xs) (by simp) h0
+  have h := stages p hS xs p.levels.length 0 0 0 [] (U \ p.objX xs (0, 0)) (p.start xs) (by simp) h0
     (by simp [roadsIn]) (fun c hc => by cases hc)
     (fun q hq => by
       rw [Finset.mem_sdiff] at hq
@@ -425,19 +442,31 @@ theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) 
       rw [Finset.mem_sdiff]
       refine ⟨mem_unionAll.2 ⟨_, List.mem_map_of_mem ho, hq⟩, fun hq' => ?_⟩
       have hne : o ≠ (0, 0) := by rintro rfl; simp at hlt
-      exact Finset.disjoint_left.1 (objects_disjoint hc ho hkey hne)
+      exact Finset.disjoint_left.1 (hS.disj ho hkey hne)
         (objX_sub p xs o hq) (objX_sub p xs _ hq'))
     hs
   simpa [outHead, eval, route, startHead] using h
 
 /-- **And it runs away on a highway.** -/
-theorem highway_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
+theorem highway_sound (p : Program) (hS : p.Sound) (xs : List Bool) :
     IsHighway (run (routeTime (p.route xs)) (p.start xs)) 0 104 := by
-  have hk := reads_all p hc xs
+  have hk := reads_sound p hS xs
   have hk' : Known (onRoad (p.outHead xs)) ((seed.move (p.outHead xs)).addBlack ∅)
       (run (routeTime (p.route xs)) (p.start xs)) := by
     rw [State.addBlack_empty]; exact hk
   exact Known.highway hk' (fun _ => Finset.notMem_empty _) (onRoad_road _)
+
+/-- **The ant runs the program, for every input**, if the catalogue check passes: it ends as the
+head of the sink `p.eval xs`, on that head's whole road. -/
+theorem reads_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
+    Known (onRoad (p.outHead xs)) (seed.move (p.outHead xs))
+      (run (routeTime (p.route xs)) (p.start xs)) :=
+  reads_sound p (sound_of_check hc) xs
+
+/-- **And it runs away on a highway.** -/
+theorem highway_all (p : Program) (hc : p.catalogueCheck = true) (xs : List Bool) :
+    IsHighway (run (routeTime (p.route xs)) (p.start xs)) 0 104 :=
+  highway_sound p (sound_of_check hc) xs
 
 end Program
 

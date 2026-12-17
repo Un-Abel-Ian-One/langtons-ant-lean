@@ -351,6 +351,25 @@ encodings of derivations of `φ`. For the sizes of the `A → A` example it has 
 `2 · 2^(3w) + 1` nodes, and there are at most `(w + 1)(4M + 76N + size φ · (depth φ + 4)) + 1`
 levels; so the program is polynomial in `2^w`, the number of lines and the size of `φ`.
 
+**Every well-formed program, with no computation on the program** (`Lpl/Move.lean` …
+`Lpl/Assembly.lean`). **`Program.reads_wf`**, **`Program.highway_wf`**: for every well-formed
+program (every edge's target exists, no node has more than four in-edges) and every input, the
+ant ends as the head of the sink the program computes, on that head's whole road, and runs away
+on a highway. Beyond the standard axioms it uses about twenty fixed facts about the gadgets,
+computed once: the turns and merges, the node in its own frame (its own route check for each
+entry road and bit, its cells and junk avoiding the half-strips behind its entries and ahead of
+its exits, its box), and the sink in its frame; none depends on the program. The rest is
+proved: routes move with `G` (`routeOK_move`); the route check splits into its parts' checks and
+separations (`routeOK_append`); every piece's visited cells and junk lie in boxes in lane and
+along, for roads of every length (`road_zone_box`, `road_junk_box`); every edge passes its own
+check for all its lengths (`edge_routeOK`) and ends at its target (`edge_end_ok`); and the
+compiler's placement keeps everything else apart, by linear arithmetic: the edges of a channel
+(`channel_edges_apart`: different sources, different merge roads, tracks 64 lanes apart), edges
+and nodes (`edge_avoids_nodes`, `edge_own_node`), node parts (`nodePart_clear_edges`: the last
+road into a node leaves its junk behind an entry), sinks and their final roads
+(`sink_road_clear`). **`sound_of_wellFormed`** assembles them into the facts the composition over
+stages needs (`Program.Sound`), which before needed a computed check of each program's catalogue.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
