@@ -1351,6 +1351,16 @@ derivation of `φ`; **`fol_ant_sound`**: then `φ` is provable and valid; **`fol
 on which the ant ends there (example: `swap_ant`, the quantifier swap). Beyond the standard
 axioms these use only the same fixed gadget facts as the propositional checker.
 
+**And the first-order layout has polynomial size** (`Lpl/CmdSize.lean`, `Lpl/FOLSize.lean`,
+standard axioms only). `RegProg.cmdProgram_size`: the layout of any register program whose fields
+are at most `w` bits wide has levels of at most `4 · 8^w + 2` nodes and at most
+`(3w + 3)((w + 1) · |cs| + 1)` levels. The first-order checker has 6 commands per table node, 134
+per claim, 129 per line, and at most `size φ · (depth φ + 4)` for the target (`encCmds_length`, an
+atom counting its argument list), so **`FDims.antSize`**: at most
+`(3w + 3)((w + 1)(6M + 134C + 129N + size φ · (depth φ + 4)) + 1)` levels of at most `4 · 8^w + 2`
+nodes, polynomial in `2^w` (which bounds the numbers of nodes, claims and lines) and the size of
+`φ`.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.

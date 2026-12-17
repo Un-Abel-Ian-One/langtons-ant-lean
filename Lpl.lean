@@ -115,3 +115,5 @@ import Lpl.FOLComplete
 import Lpl.CmdAnt
 import Lpl.FOLProg
 import Lpl.FOLAnt
+import Lpl.CmdSize
+import Lpl.FOLSize
