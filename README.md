@@ -378,6 +378,16 @@ four. **`joinTree_wellFormed`**, **`joinTree_eval`**: for every program whose su
 program with join trees is well formed and computes the same; so **`reads_joinTree`**: the ant
 runs every such program, whatever its in-degree.
 
+**Langton's ant checks derivations** (`Lpl/Final.lean`). The branching program for derivations of
+`φ` with join trees (`antProgram φ`) is a layout for the ant. **`Dims.ant_checks`**: for every size
+(fields of `w ≥ 3` bits, any numbers of table nodes and lines), every formula `φ` and every input,
+the ant started on the layout with the input's switch cells set ends as the head of sink 1 if the
+input encodes a derivation of `φ` and of sink 0 otherwise, on that head's whole road, and then runs
+away on a highway (`ant_highway`); the two heads differ (`sinkHeads_ne`). **`Dims.ant_sound`**: if
+it ends at sink 1, `φ` is provable; **`ant_complete`**: every derivation of `φ` has an input, its
+encoding, on which it ends at sink 1. Beyond the standard axioms these use only the fixed,
+computed facts about the gadgets; nothing about the program, the formula or the input is computed.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
