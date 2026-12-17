@@ -12,9 +12,13 @@ with the input's switch cells set, ends as the head of **sink 1** if the input e
 derivation of `φ` and of **sink 0** otherwise, on that head's whole road (and then runs away on a
 highway). The two heads are 500 lanes apart (`sinkHeads_ne`).
 
-* **`ant_sound`**: if the ant ends at sink 1, then `φ` is provable;
-* **`ant_complete`**: every derivation of `φ` (of width `w ≥ 3`) has an input, its encoding, on
-  which the ant ends at sink 1.
+* **`ant_decides`**: the ant ends on the head of sink 1 (`antEnd`, its state after the run) exactly
+  when the input encodes a derivation of `φ`;
+* **`ant_sound_pos`**: if the ant ends on the head of sink 1, then `φ` is provable;
+* **`ant_complete_pos`**: every derivation of `φ` (of width `w ≥ 3`) has an input, its encoding,
+  on which the ant ends on the head of sink 1.
+
+(`ant_sound`, `ant_complete` state the same through the program's value and the road.)
 
 Beyond the standard axioms, only fixed facts about the gadgets are computed (the turns, the merges,
 the node and the sink, each in its own frame); nothing about the program, the formula or the input.
@@ -124,6 +128,52 @@ theorem ant_sound (hw3 : 3 ≤ d.w) (φ : Form) (xs : List Bool)
   split_ifs at h with hc
   · exact d.encCheckFor_provable _ hc
 
+/-! ## Where the ant ends -/
+
+/-- The ant's state after the run on the layout for `φ`, with input `xs`. -/
+def antEnd (φ : Form) (xs : List Bool) : State :=
+  run (routeTime ((d.antProgram φ).route xs)) ((d.antProgram φ).start xs)
+
+/-- **Where the ant ends**: on the head of sink 1 if the input encodes a derivation of `φ`, and on
+the head of sink 0 otherwise. -/
+theorem ant_end_pos (hw3 : 3 ≤ d.w) (φ : Form) (xs : List Bool) :
+    (d.antEnd φ xs).pos =
+      (d.sinkOut φ (if d.encCheckFor (fun n => xs.getD n false) φ then 1 else 0)).trans := by
+  have h := (d.ant_checks hw3 φ xs).pos
+  simp only [antEnd, add_zero] at h ⊢
+  rw [h]
+  simp [State.move, Motion.apply, seed, rotate]
+
+/-- The two heads stand on different cells. -/
+theorem sinkOut_pos_ne (φ : Form) : (d.sinkOut φ 0).trans ≠ (d.sinkOut φ 1).trans := by
+  intro h
+  have h0 := (d.antProgram φ).frame_mul (d.antProgram φ).levels.length 0 (Program.sinkHead 1)
+  have h1 := (d.antProgram φ).frame_mul (d.antProgram φ).levels.length 1 (Program.sinkHead 1)
+  simp only [sinkOut, Program.sinkHead_frame] at h
+  simp only [laneOf] at h0 h1
+  rw [h] at h0
+  omega
+
+/-- **The ant decides**: it ends on the head of sink 1 exactly when the input encodes a derivation
+of `φ`. -/
+theorem ant_decides (hw3 : 3 ≤ d.w) (φ : Form) (xs : List Bool) :
+    (d.antEnd φ xs).pos = (d.sinkOut φ 1).trans ↔
+      d.encCheckFor (fun n => xs.getD n false) φ = true := by
+  rw [d.ant_end_pos hw3 φ xs]
+  constructor
+  · intro h
+    by_contra hc
+    simp only [hc, ↓reduceIte] at h
+    exact d.sinkOut_pos_ne φ h
+  · intro hc
+    rw [hc]
+    rfl
+
+/-- **Soundness, for the ant**: if the ant ends on the head of sink 1, then `φ` is provable. -/
+theorem ant_sound_pos (hw3 : 3 ≤ d.w) (φ : Form) (xs : List Bool)
+    (h : (d.antEnd φ xs).pos = (d.sinkOut φ 1).trans) : Provable φ :=
+  d.encCheckFor_provable _ ((d.ant_decides hw3 φ xs).1 h)
+
 end Dims
 
 /-- **Completeness**: every derivation of `φ` of width `w ≥ 3` has an input, its encoding, on which
@@ -142,5 +192,16 @@ theorem ant_complete {w : ℕ} {dv : List (Form × Just)} (hw3 : 3 ≤ w) (hf : 
   simp only at h
   rwa [show (fun n => ((derivDims w dv).encode ((derivTable dv).map (nodeOf (derivTable dv)))
     (dv.map (lineOf (derivTable dv)))).getD n false) = derivBits w dv from rfl, hc] at h
+
+/-- **Completeness, for the ant**: every derivation of `φ` of width `w ≥ 3` has an input, its
+encoding, on which the ant ends on the head of sink 1. -/
+theorem ant_complete_pos {w : ℕ} {dv : List (Form × Just)} (hw3 : 3 ≤ w) (hf : Fits w dv)
+    (hd : checkDeriv [] dv = true) (hne : dv ≠ []) {φ : Form} (hlast : (dv.getLast hne).1 = φ) :
+    ∃ xs : List Bool,
+      ((derivDims w dv).antEnd φ xs).pos = ((derivDims w dv).sinkOut φ 1).trans := by
+  refine ⟨(derivDims w dv).encode ((derivTable dv).map (nodeOf (derivTable dv)))
+    (dv.map (lineOf (derivTable dv))), ?_⟩
+  rw [(derivDims w dv).ant_decides hw3]
+  exact encCheckFor_complete hf hd hne hlast
 
 end Ant

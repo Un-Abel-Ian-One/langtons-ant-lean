@@ -383,9 +383,12 @@ runs every such program, whatever its in-degree.
 (fields of `w ≥ 3` bits, any numbers of table nodes and lines), every formula `φ` and every input,
 the ant started on the layout with the input's switch cells set ends as the head of sink 1 if the
 input encodes a derivation of `φ` and of sink 0 otherwise, on that head's whole road, and then runs
-away on a highway (`ant_highway`); the two heads differ (`sinkHeads_ne`). **`Dims.ant_sound`**: if
-it ends at sink 1, `φ` is provable; **`ant_complete`**: every derivation of `φ` has an input, its
-encoding, on which it ends at sink 1. Beyond the standard axioms these use only the fixed,
+away on a highway (`ant_highway`); the two heads differ (`sinkHeads_ne`). In terms of where the ant
+ends (`antEnd`, its state after the run): **`Dims.ant_decides`**, it ends on the head cell of sink 1
+exactly when the input encodes a derivation of `φ` (the two head cells differ,
+`sinkOut_pos_ne`); **`Dims.ant_sound_pos`**, if it ends there, `φ` is provable;
+**`ant_complete_pos`**, every derivation of `φ` has an input, its encoding, on which it ends there.
+(`ant_sound`, `ant_complete` state the same through the program's value and the road.) Beyond the standard axioms these use only the fixed,
 computed facts about the gadgets; nothing about the program, the formula or the input is computed.
 **`Dims.antProgram_size`** (`Lpl/JoinSize.lean`, standard axioms only): the layout has levels of at
 most `4 · 8^w + 2` nodes and at most `(3w + 3)((w + 1)(4M + 76N + size φ · (depth φ + 4)) + 1)`
