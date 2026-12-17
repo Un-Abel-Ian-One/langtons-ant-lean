@@ -112,3 +112,6 @@ import Lpl.ProverAnt
 import Lpl.FOL
 import Lpl.FOLEncoding
 import Lpl.FOLComplete
+import Lpl.CmdAnt
+import Lpl.FOLProg
+import Lpl.FOLAnt

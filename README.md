@@ -1336,6 +1336,21 @@ the sizes (`Fits`), has an encoding that the check for `φ` accepts. Every deriv
 for `φ`. Run on the examples, the construction gives the 265 bits above for `∀x P x → ∀x P x` and
 1,262 bits (24 nodes, 21 claims) for the quantifier swap.
 
+**Langton's ant checks first-order derivations** (`Lpl/CmdAnt.lean`, `Lpl/FOLProg.lean`,
+`Lpl/FOLAnt.lean`). Nothing in the ant's half of the propositional checker depended on what the
+register program checks, so `Lpl/CmdAnt.lean` states it for **any** register program whose
+commands fit: on the layout `cmdProgram V cs`, the ant ends on the head of sink 1 exactly when the
+program succeeds on the input (`cmd_decides`), and then runs away on a highway (`cmd_highway`).
+`Lpl/FOLProg.lean` writes the first-order checker as such a program (`encCmds`) and proves that it
+succeeds exactly when `encCheckFor φ` holds (`encCmds_block`). The renaming of a variable needs
+four numbers but the program has two registers, so it is checked in four guarded cases
+(`renVar_iff`). Hence, for every size, every first-order `φ` and every input,
+**`fol_ant_decides`**: the ant ends on the head of sink 1 exactly when the input encodes a
+derivation of `φ`; **`fol_ant_sound`**: then `φ` is provable and valid; **`fol_ant_complete`** and
+**`provable_iff_ant`**: `φ` is provable exactly when some layout of width at least 3 has an input
+on which the ant ends there (example: `swap_ant`, the quantifier swap). Beyond the standard
+axioms these use only the same fixed gadget facts as the propositional checker.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
