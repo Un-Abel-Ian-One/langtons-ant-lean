@@ -1310,6 +1310,22 @@ of the usual quantifier axioms become plain renamings (`Formula.rename`).
   `not_provable_upgrade`: `P x → ∀x P x` is not provable, since it fails in a two-element
   structure.
 
+**First-order derivations as bits** (`Lpl/FOLEncoding.lean`, standard axioms only). As for
+propositional derivations, a first-order derivation is encoded in fixed-width fields, so that its
+checker `encCheck` is a fixed sequence of pointer lookups and field comparisons. The node table has
+atoms (a relation symbol and a pointer to an argument list), argument list cells, `¬`, `→` and `∀`.
+The quantifier axioms need "this formula is that one renamed", and the renaming depends on how
+many `∀` it is under. So the encoding adds a **claim table**: claim `c` says that node `b` is node
+`a` renamed by `ρ` under `k` binders (`ρ` shifts up, or instantiates with `y`). Each claim is
+checked locally, against earlier claims for the children (at depth `k + 1` under `∀`). An
+argument list cell's variable `v` must become `v` if `v < k` and `ρ (v - k) + k` otherwise
+(`upk_eq`). **`claim_sound`**: every checked claim is true of the decoded formulas.
+**`encCheck_checkDeriv`**: the decoded derivation passes the first-order `checkDeriv`;
+**`encCheckFor_provable`**, **`encCheckFor_valid`**: what the check for `φ` accepts proves `φ`,
+so `φ` is valid. Example: `∀x P x → ∀x P x` in 265 bits (8 nodes, 7 claims, 4 lines), accepted
+by the kernel (`allIdBits_checkFor`); with the instantiation claims changed to `y = 1`, rejected
+(`allIdBad_rejected`).
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
