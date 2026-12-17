@@ -387,6 +387,11 @@ away on a highway (`ant_highway`); the two heads differ (`sinkHeads_ne`). **`Dim
 it ends at sink 1, `φ` is provable; **`ant_complete`**: every derivation of `φ` has an input, its
 encoding, on which it ends at sink 1. Beyond the standard axioms these use only the fixed,
 computed facts about the gadgets; nothing about the program, the formula or the input is computed.
+**`Dims.antProgram_size`** (`Lpl/JoinSize.lean`, standard axioms only): the layout has levels of at
+most `4 · 8^w + 2` nodes and at most `(3w + 3)((w + 1)(4M + 76N + size φ · (depth φ + 4)) + 1)`
+levels, so it is polynomial in `2^w`, the numbers of table nodes and lines, and the size of `φ`
+(join trees at most double the width, `joinTree_width`, and add at most `k` levels per level when
+the width is below `2^(k-1)`, `joinTree_levels_le`).
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)

@@ -107,3 +107,4 @@ import Lpl.Assembly
 import Lpl.JoinTree
 import Lpl.JoinProofs
 import Lpl.Final
+import Lpl.JoinSize
