@@ -396,6 +396,14 @@ levels, so it is polynomial in `2^w`, the numbers of table nodes and lines, and 
 (join trees at most double the width, `joinTree_width`, and add at most `k` levels per level when
 the width is below `2^(k-1)`, `joinTree_levels_le`).
 
+**The ant accepts the prover's proofs** (`Lpl/ProverAnt.lean`). Every derivation fits a width,
+`fitW` (`fits_fitW`). So **`ant_accepts_proof`**: whatever `proverG` returns for `φ`, the ant ends
+on the head of sink 1 on its encoding; **`ant_accepts_tautology`**: for every tautology built from
+`→` and `¬`, the prover returns a proof and the ant accepts it; and **`provable_iff_ant`**,
+**`tautology_iff_ant`**: for such formulas, `φ` is provable, and is a tautology, exactly when some
+layout of width at least 3 has an input on which the ant ends on the head of sink 1. These use the
+same fixed gadget facts as `ant_decides`, and no others.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
