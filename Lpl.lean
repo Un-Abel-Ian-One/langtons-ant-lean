@@ -111,3 +111,4 @@ import Lpl.JoinSize
 import Lpl.ProverAnt
 import Lpl.FOL
 import Lpl.FOLEncoding
+import Lpl.FOLComplete

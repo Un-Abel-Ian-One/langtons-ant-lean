@@ -1326,6 +1326,16 @@ so `φ` is valid. Example: `∀x P x → ∀x P x` in 265 bits (8 nodes, 7 claim
 by the kernel (`allIdBits_checkFor`); with the instantiation claims changed to `y = 1`, rejected
 (`allIdBad_rejected`).
 
+**Every first-order derivation has an accepted encoding** (`Lpl/FOLComplete.lean`, standard
+axioms only). The table stores every formula and argument list the derivation mentions, each
+once, children before parents. The claims are generated for each quantifier line, children before
+parents (`genF`). One lemma reads any field of any record back (`field_read`).
+**`encCheckFor_complete`**: a derivation of `φ` that the first-order `checkDeriv` accepts, within
+the sizes (`Fits`), has an encoding that the check for `φ` accepts. Every derivation fits a width,
+`fitW`, so **`provable_iff_enc`**: `φ` is provable exactly when some encoding passes the check
+for `φ`. Run on the examples, the construction gives the 265 bits above for `∀x P x → ∀x P x` and
+1,262 bits (24 nodes, 21 claims) for the quantifier swap.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
