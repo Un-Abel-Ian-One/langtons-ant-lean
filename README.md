@@ -1432,8 +1432,18 @@ reductio, double negation) are the shortest proofs over all axiom instances, fou
 | `(∀x P(x)) → ∃x P(x)` | 819 | 115 |
 | `∃x (P(x) → ∀y P(y))` (drinker) | 1,137 | 135 |
 | `(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)` | 1,630 | 234 |
-| `¬∃x ∀y (R(y,x) ↔ ¬R(y,y))` (barber) | 2,287 | 239 |
+| `¬∃x ∀y (R(y,x) ↔ ¬R(y,y))` (barber) | 2,287 | 173 |
 | `((∃x P(x)) → ∃x Q(x)) → ∃x (P(x) → Q(x))` | 2,815 | 445 |
+
+A third route splits a proof into a **first-order skeleton and propositional tautologies**:
+`∀` instances become facts (one axiom each) and witnesses lemmas (proved the same way one level
+down, then generalized), and what remains at each level is one tautology over the atoms and
+`∀`-formulas, proved and then shortened by the shortest-proof search over its own building blocks
+(`tools/proof_search.py`). It wins for the barber (239 lines before, 173 now): its first-order
+part is one instance and one generalization, and its tautologies are small enough to search. For
+the other examples the tautologies are small, three or four letters, but have no short proofs
+over the available building blocks; for example `(p → ¬(q → r)) → (p → q)` comes out at 116
+lines, and the search does not reach the larger ones.
 
 ("First version": the tool as first committed.) The last examples are classical: `∃` is `¬∀¬`,
 and their proofs need reductio and double negation, which cost 11 to 45 lines each in this

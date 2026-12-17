@@ -23,7 +23,12 @@ forall A, prove A over the lifted hypotheses and generalize; otherwise use a hyp
 whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A (or
 ~~A); a contradiction from X and an instance A1 -> ... -> Am -> ~X; an atom, last, by reductio.
 A hypothesis also says what follows at once: ~(A -> B) gives A and ~B, ~~A gives A (views).
-Both searches run and the shorter proof is kept.
+A third route splits a tableau proof into a first-order skeleton and propositional
+tautologies: forall instances become facts (one axiom each) and witnesses lemmas (proved the same
+way one level down, then generalized); what remains at each level is one tautology over the
+atoms and forall-formulas, proved by the propositional tableau or the direct prover and then
+shortened by Knuth's search over its own building blocks (tools/proof_search.py, up to 100
+blocks). The shortest of all the proofs is kept.
 
 A closed tableau becomes a Hilbert derivation: a branch G1, ..., Gn is refuted by a proof of the
 chain G1 -> (G2 -> ... -> bot), bot = ~(p -> p) for a fixed closed atom p. The goal's leading ->
@@ -176,7 +181,8 @@ TEMPLATES = {
 class Deriv:
     """A derivation being built: each formula is proved once and reused."""
 
-    def __init__(self, nimp_by_raa=True, neg_by_raa=False):
+    def __init__(self, nimp_by_raa=True, neg_by_raa=False, quant=True):
+        self.quant = quant                         # False: forall-formulas are letters
         self.nimp_by_raa = nimp_by_raa             # how to use ~(A -> B): see translate
         self.neg_by_raa = neg_by_raa               # how direct proves ~A: see direct
         self.lines = []
@@ -446,7 +452,7 @@ def terms(branch):
     return sorted(vs) or [0]
 
 
-def refute(branch, budget, done, stats):
+def refute(branch, budget, done, stats, quant=True):
     """A closed tableau for the branch, or None. `done`: positions of ~forall formulas used."""
     stats['nodes'] += 1
     if stats['nodes'] > stats['limit']:
@@ -457,13 +463,13 @@ def refute(branch, budget, done, stats):
             return ('close', i, have[Neg(f)])
     for i, f in enumerate(branch):
         if f[0] == 'neg' and f[1][0] == 'neg' and f[1][1] not in have:
-            c = refute(branch + [f[1][1]], budget, done, stats)
+            c = refute(branch + [f[1][1]], budget, done, stats, quant)
             return c and ('dneg', i, c)
         if f[0] == 'neg' and f[1][0] == 'imp' and (f[1][1] not in have or Neg(f[1][2]) not in have):
-            c = refute(branch + [f[1][1], Neg(f[1][2])], budget, done, stats)
+            c = refute(branch + [f[1][1], Neg(f[1][2])], budget, done, stats, quant)
             return c and ('nimp', i, c)
     for i, f in enumerate(branch):
-        if f[0] == 'neg' and f[1][0] == 'all' and i not in done:
+        if quant and f[0] == 'neg' and f[1][0] == 'all' and i not in done:
             c = refute([lift(g) for g in branch] + [Neg(f[1][1])], budget, done | {i}, stats)
             return c and ('nall', i, c)
     imps = [i for i, f in enumerate(branch)
@@ -472,12 +478,12 @@ def refute(branch, budget, done, stats):
     imps.sort(key=lambda i: not (branch[i][1] in have or Neg(branch[i][2]) in have))
     for i in imps:
         f = branch[i]
-        left = refute(branch + [Neg(f[1])], budget, done, stats)
+        left = refute(branch + [Neg(f[1])], budget, done, stats, quant)
         if left is None:
             return None
-        right = refute(branch + [f[2]], budget, done, stats)
+        right = refute(branch + [f[2]], budget, done, stats, quant)
         return right and ('imp', i, left, right)
-    if budget > 0:
+    if quant and budget > 0:
         new = []
         for i, f in enumerate(branch):
             if f[0] == 'all':
@@ -499,9 +505,12 @@ def needs(node, n, memo):
     k = node[0]
     if k == 'close':
         r = {node[1], node[2]}
-    elif k in ('dneg', 'nall'):
+    elif k == 'dneg':
         c = needs(node[2], n + 1, memo)
         r = c if n not in c else (c - {n}) | {node[1]}
+    elif k == 'nall':                    # kept even with an unused witness (see skeleton)
+        c = needs(node[2], n + 1, memo)
+        r = (c - {n}) | {node[1]}
     elif k == 'nimp':
         c = needs(node[2], n + 2, memo)
         r = c if not c & {n, n + 1} else (c - {n, n + 1}) | {node[1]}
@@ -669,9 +678,9 @@ def apply_steps(D, gs, line, f, steps):
     return line, f
 
 
-def strip_all(h):
+def strip_all(h, quant=True):
     k = 0
-    while h[0] == 'all':
+    while quant and h[0] == 'all':
         k, h = k + 1, h[1]
     return k, h
 
@@ -685,7 +694,7 @@ def direct(D, gs, goal, depth):
         return D.hyp(gs, gs.index(goal))
     if goal[0] == 'imp':
         return direct(D, gs + [goal[1]], goal[2], depth)
-    if goal[0] == 'all':
+    if goal[0] == 'all' and D.quant:
         r = direct(D, [lift(g) for g in gs], goal[1], depth)
         return r if r is None else D.gen_chain(gs, r)
     if depth == 0:
@@ -693,7 +702,7 @@ def direct(D, gs, goal, depth):
     if goal == BOT:            # a contradiction: X and an instance A1 -> ... -> Am -> ~X
         cands = terms(gs)
         for i, h in enumerate(gs):
-            k, body = strip_all(h)
+            k, body = strip_all(h, D.quant)
             for v, steps in views(body):
                 m, c = 0, v
                 while c[0] == 'imp':
@@ -723,7 +732,7 @@ def direct(D, gs, goal, depth):
             if r is not None:
                 return D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r)
     for i, h in enumerate(gs):
-        k, body = strip_all(h)
+        k, body = strip_all(h, D.quant)
         for view, steps in views(body):
             prem, concl = [], view
             while True:
@@ -750,6 +759,143 @@ def direct(D, gs, goal, depth):
         if r is not None:
             return D.raa(gs, r)
     return None
+
+
+# ---------------------------------------------------------------- skeleton + tautology
+
+def prime_vars(fs):
+    """Number the atoms and forall-formulas (the propositional letters) of the formulas."""
+    ids = {}
+    def go(f):
+        if f[0] == 'neg':
+            go(f[1])
+        elif f[0] == 'imp':
+            go(f[1])
+            go(f[2])
+        elif f not in ids:
+            ids[f] = len(ids)
+    for f in fs:
+        go(f)
+    return ids
+
+
+def to_prop(f, ids):
+    if f[0] == 'neg':
+        return ('not', to_prop(f[1], ids))
+    if f[0] == 'imp':
+        return ('imp', to_prop(f[1], ids), to_prop(f[2], ids))
+    return ('v', ids[f])
+
+
+def from_prop(f, back):
+    if f[0] == 'v':
+        return back[f[1]]
+    if f[0] == 'not':
+        return Neg(from_prop(f[1], back))
+    return Imp(from_prop(f[1], back), from_prop(f[2], back))
+
+
+def taut_proof(D, t, optimise=True, max_menu=100):
+    """A line proving the propositional tautology t (atoms and forall-formulas as letters):
+    the shorter of the propositional tableau's proof and the direct prover's, which Knuth's
+    search over its own building blocks (tools/proof_search.py) then shortens."""
+    gs, goal = [], t
+    while goal[0] == 'imp':
+        gs.append(goal[1])
+        goal = goal[2]
+    start = gs + [Neg(goal)]
+    tree = refute(start, 0, frozenset(), {'nodes': 0, 'limit': 10 ** 6}, quant=False)
+    assert tree, 'not a tautology'
+    P = Deriv(quant=False)
+    line, ctx = translate(P, start, tree, {})
+    line = P.weaken(start, [start[p] for p in ctx], BOT, line)
+    line = P.raa(gs, line)
+    lines = prune(P.lines, line)
+    bases = [lines]
+    for mode in (False, True):
+        Q = Deriv(neg_by_raa=mode, quant=False)
+        r = direct(Q, [], t, 3)
+        if r is not None:
+            cand = prune(Q.lines, r)
+            bases.append(cand)
+            if len(cand) < len(lines):
+                lines = cand
+    if optimise:
+        import proof_search as PS
+        ids = prime_vars([f for b in bases for f, _ in b])
+        back = {v: f for f, v in ids.items()}
+        blocks = lambda ls: {to_prop(x, ids) for _, j in ls if j[0] == 'prop' for x in j[2:]}
+        menu = sorted(set().union(*(blocks(b) for b in bases)))     # all base proofs' blocks
+        if len(menu) > max_menu:
+            menu = sorted(blocks(lines))                              # else the shortest one's
+        if len(menu) <= max_menu:
+            size, how, _ = PS.search(to_prop(t, ids), menu)
+            if size is not None and size < len(lines):
+                lines = []
+                for f, j in PS.linearise(to_prop(t, ids), how):
+                    if j[0] == 'ax':
+                        lines.append((from_prop(f, back), ('prop', PS.LEAN_SCHEMA[j[1]],
+                                      from_prop(j[2], back), from_prop(j[3], back),
+                                      from_prop(j[4], back))))
+                    else:
+                        lines.append((from_prop(f, back), j))
+    # copy into D
+    at = []
+    for f, j in lines:
+        if j[0] == 'prop':
+            at.append(D.prop(j[1], j[2], j[3], j[4]))
+        else:
+            at.append(D.mp(at[j[1]], at[j[2]]))
+    assert D.f(at[-1]) == t
+    return at[-1]
+
+
+def skeleton(D, branch, node, memo, conclusion):
+    """A line proving gs ->* conclusion, gs the formulas the closed tableau uses (all of the
+    branch but its last formula, ~conclusion): its first-order steps become facts (forall
+    instances: one axiom each; witnesses: lemmas, generalized), and the rest one tautology."""
+    n = len(branch)
+    ctx = sorted(p for p in needs(node, n, memo) if p < n - 1)
+    gs = [branch[p] for p in ctx]
+    facts = []
+
+    def collect(br, nd):
+        k = nd[0]
+        m = len(br)
+        if k == 'close':
+            return
+        if k == 'dneg':
+            collect(br + [br[nd[1]][1][1]], nd[2])
+        elif k == 'nimp':
+            f = br[nd[1]][1]
+            collect(br + [f[1], Neg(f[2])], nd[2])
+        elif k == 'imp':
+            f = br[nd[1]]
+            if m not in needs(nd[2], m + 1, memo):
+                collect(br + [Neg(f[1])], nd[2])
+            elif m not in needs(nd[3], m + 1, memo):
+                collect(br + [f[2]], nd[3])
+            else:
+                collect(br + [Neg(f[1])], nd[2])
+                collect(br + [f[2]], nd[3])
+        elif k == 'round':
+            c = needs(nd[2], m + len(nd[1]), memo)
+            for q, (i, t, g) in enumerate(nd[1]):
+                if m + q in c:
+                    facts.append(D.allE(br[i][1], t))
+            collect(br + [x[2] for x in nd[1]], nd[2])
+        elif k == 'nall':
+            a = br[nd[1]][1][1]
+            lifted = [lift(g) for g in br] + [Neg(a)]
+            used = sorted(p for p in needs(nd[2], m + 1, memo) if p < m)
+            sub = skeleton(D, lifted, nd[2], memo, a)              # gs^ ->* A
+            facts.append(D.gen_chain([br[p] for p in used], sub))   # gs ->* forall A
+    collect(branch, node)
+    t = chain([D.f(i) for i in facts], chain(gs, conclusion))
+    line = taut_proof(D, t)
+    for i in facts:
+        line = D.mp(i, line)
+    return line
 
 
 def goal_frames(phi):
@@ -792,6 +938,21 @@ def prove(phi, max_rounds=6, limit=200000):
         return best, stats
     if not tree:
         return best, stats
+    try:                                           # skeleton + tautology, when worth it
+        if best is not None and len(best) <= 60:
+            raise StopIteration
+        D = Deriv()
+        line = skeleton(D, start, tree, {}, goal)
+        for outer in reversed(gens):
+            line = D.gen_chain(outer, line)
+        lines = prune(D.lines, line)
+        stats['skeleton'] = len(lines)
+        if best is None or len(lines) < len(best):
+            best = lines
+    except StopIteration:
+        stats['skeleton'] = 'skipped'
+    except (AssertionError, RecursionError) as e:
+        stats['skeleton'] = f'failed: {e}'
     for mode in (True, False):                     # two ways to use ~(A -> B): keep the shorter
         D = Deriv(nimp_by_raa=mode)
         line, ctx = translate(D, start, tree, {})
@@ -1054,7 +1215,8 @@ def run(text, args):
     bad = check(lines)
     assert bad is None, f'line {bad} fails the check'
     assert lines[-1][0] == phi
-    print(f'{text}\n  proved: {len(lines)} lines ({stats["nodes"]} tableau nodes), checked')
+    print(f'{text}\n  proved: {len(lines)} lines ({stats["nodes"]} tableau nodes; '
+          f'skeleton {stats.get("skeleton")}), checked')
     return phi, lines
 
 
