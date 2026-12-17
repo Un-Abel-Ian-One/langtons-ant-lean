@@ -317,6 +317,22 @@ one join level, for every input. The tool checks deeper chains of joins as well:
 (in-degree 15, two join levels; all 16 inputs, also by running the plain ant) and `x₀ ∧ … ∧ x₄`
 (in-degree 31, three join levels; all 188 components).
 
+**Derivations as bits** (`Lpl/DerivEncoding.lean`, `Lpl/DerivComplete.lean`, standard axioms only).
+The way to the polynomial checker: a derivation encoded so that every comparison `checkDeriv`
+needs is a comparison of two fixed-width fields after a few pointer lookups. Formulas form a
+**node table** (a DAG: a 3-bit kind and two `w`-bit fields per node, children first); each line
+has a formula pointer, a tag (K, S, CP or modus ponens) and three fields (the substituted nodes,
+or the premises' lines). **`encCheck`** asks that children lie below their node and that each line
+is justified by a fixed chain of lookups (K: the line's node is `a → x` and `x` is `b → a`;
+modus ponens from lines `i, j`: the node of line `j` is `→` with the pointers of line `i` and of
+this line). **`encCheck_checkDeriv`**: what it accepts decodes to a derivation `checkDeriv` accepts.
+**`encCheck_complete`**: every derivation `checkDeriv` accepts that fits the sizes has an encoding
+`encCheck` accepts and that decodes back to it (each formula stored once, so every equality is
+a pointer equality). **`encCheckFor φ`** also asks that the last line hold a given formula `φ` (a
+fixed chain of lookups along `φ`): **`encCheckFor_provable`** and **`encCheckFor_complete`**. The
+classic derivation of `A → A` is 133 bits (`idBits_checkFor`, by the kernel). Next: compiling
+`encCheck` into a branching program of polynomial size.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose

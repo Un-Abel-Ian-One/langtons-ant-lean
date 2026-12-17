@@ -22,7 +22,9 @@ each formula be stored only once (that matters only for completeness: an encodin
 formula once has every needed equality as a pointer equality).
 
 **`encCheck_checkDeriv`**: the decoded derivation passes `checkDeriv`; **`encCheck_provable`**:
-every line's formula is provable.
+every line's formula is provable. **`encCheckFor φ`** also asks that the last line hold the given
+formula `φ` (`isForm`: a fixed chain of lookups along `φ`), and **`encCheckFor_provable`**: then
+`φ` is provable.
 -/
 
 namespace Ant
@@ -268,6 +270,69 @@ theorem encCheck_provable (h : d.encCheck x = true) {ℓ : ℕ} (hℓ : ℓ < d.
   simp only [decode, List.map_map, List.mem_map, List.mem_range, Function.comp]
   exact ⟨ℓ, hℓ, rfl⟩
 
+/-! ## A derivation of a given formula -/
+
+/-- Node `n` holds the formula `φ`: a fixed chain of lookups along `φ`. -/
+def isForm : Form → ℕ → Bool
+  | .var k, n => d.kind x n == 0 && d.left x n == k
+  | .neg f, n => d.kind x n == 1 && isForm f (d.left x n)
+  | .and f g, n => d.kind x n == 2 && isForm f (d.left x n) && isForm g (d.right x n)
+  | .or f g, n => d.kind x n == 3 && isForm f (d.left x n) && isForm g (d.right x n)
+  | .imp f g, n => d.kind x n == 4 && isForm f (d.left x n) && isForm g (d.right x n)
+
+/-- **A derivation of `φ`**: checked, at least one line, and the last line holds `φ`. -/
+def encCheckFor (φ : Form) : Bool :=
+  d.encCheck x && decide (0 < d.N) && d.isForm x φ (d.fptr x (d.N - 1))
+
+theorem form_two {n : ℕ} (hk : d.kind x n = 2) (hl : d.left x n < n) (hr : d.right x n < n) :
+    d.form x n = .and (d.form x (d.left x n)) (d.form x (d.right x n)) := by
+  rw [form]; simp [hl, hr, hk]
+
+theorem form_three {n : ℕ} (hk : d.kind x n = 3) (hl : d.left x n < n) (hr : d.right x n < n) :
+    d.form x n = .or (d.form x (d.left x n)) (d.form x (d.right x n)) := by
+  rw [form]; simp [hl, hr, hk]
+
+/-- In a checked table, a node that holds `φ` decodes to `φ`. -/
+theorem form_of_isForm (ht : d.tableOK x = true) :
+    ∀ (φ : Form) (n : ℕ), n < d.M → d.isForm x φ n = true → d.form x n = φ := by
+  intro φ
+  induction φ with
+  | var k =>
+    intro n _ h
+    simp only [isForm, Bool.and_eq_true, beq_iff_eq] at h
+    rw [form]; split_ifs <;> simp_all
+  | neg f ih =>
+    intro n hn h
+    simp only [isForm, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨-, hl, hr⟩ := d.table_below x ht hn (by omega)
+    rw [d.form_neg x h.1 hl hr, ih _ (by omega) h.2]
+  | and f g ihf ihg =>
+    intro n hn h
+    simp only [isForm, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨-, hl, hr⟩ := d.table_below x ht hn (by omega)
+    rw [d.form_two x h.1.1 hl hr, ihf _ (by omega) h.1.2, ihg _ (by omega) h.2]
+  | or f g ihf ihg =>
+    intro n hn h
+    simp only [isForm, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨-, hl, hr⟩ := d.table_below x ht hn (by omega)
+    rw [d.form_three x h.1.1 hl hr, ihf _ (by omega) h.1.2, ihg _ (by omega) h.2]
+  | imp f g ihf ihg =>
+    intro n hn h
+    simp only [isForm, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨-, hl, hr⟩ := d.table_below x ht hn (by omega)
+    rw [d.form_imp x h.1.1 hl hr, ihf _ (by omega) h.1.2, ihg _ (by omega) h.2]
+
+/-- **What the check for `φ` accepts proves `φ`.** -/
+theorem encCheckFor_provable {φ : Form} (h : d.encCheckFor x φ = true) : Provable φ := by
+  simp only [encCheckFor, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨hc, hN⟩, hφ⟩ := h
+  have hc' := hc
+  simp only [encCheck, Bool.and_eq_true, List.all_eq_true, List.mem_range] at hc'
+  have hl := hc'.2 (d.N - 1) (by omega)
+  simp only [Dims.lineOK, Bool.and_eq_true, decide_eq_true_eq] at hl
+  have := d.encCheck_provable x hc (ℓ := d.N - 1) (by omega)
+  rwa [d.form_of_isForm x hc'.1 φ _ hl.1 hφ] at this
+
 end Dims
 
 /-! ## Example: the classic derivation of `A → A` -/
@@ -287,5 +352,11 @@ def idLines : List (ℕ × ℕ × ℕ × ℕ × ℕ) :=
 def idBits (n : ℕ) : Bool := (idDims.encode idNodes idLines).getD n false
 
 theorem idBits_check : idDims.encCheck idBits = true := by decide
+
+/-- It is a derivation of `A → A`. -/
+theorem idBits_checkFor : idDims.encCheckFor idBits (.imp fA fA) = true := by decide
+
+theorem provable_id_enc : Provable (.imp fA fA) :=
+  idDims.encCheckFor_provable idBits idBits_checkFor
 
 end Ant
