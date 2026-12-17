@@ -98,3 +98,5 @@ import Lpl.EdgeEnd
 import Lpl.EdgeRegions
 import Lpl.ChannelSep
 import Lpl.EdgeNodeSep
+import Lpl.NodePartSep
+import Lpl.NodePartApart
