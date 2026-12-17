@@ -23,7 +23,8 @@ check (`routeOK`, `endOK`).
 
 Usage: python3 tools/bp_layout.py [--muxs] [--simulate]   (--simulate: also run the plain ant)
        python3 tools/bp_layout.py [--muxs] --components (the per-component checks)
-(--muxs: the read-many program (if s then b else a) xor s instead of the parity of three bits)
+(--muxs: the read-many program (if s then b else a) xor s instead of the parity of three bits;
+ --and3, --and=N: x0 and ... and x(N-1) as a full tree, with join levels)
 """
 import contextlib
 import io
@@ -79,6 +80,56 @@ MUXS = dict(
     vars=[[0], [1, 2], [0, 0]],
     nvars=3,
     sinks=['0', '1'])
+
+
+# x0 and x1 and x2 as a full binary tree: the sink "0" has in-degree 7
+AND3 = dict(
+    levels=[[(0, 1)], [(0, 1), (2, 3)], [(0, 0), (0, 0), (0, 0), (0, 1)]],
+    sinks=['0', '1'])
+
+
+def and_tree(n):
+    """x0 and ... and x(n-1) as a full binary tree; the sink "0" has in-degree 2^n - 1."""
+    levels = [[(2 * i, 2 * i + 1) for i in range(2 ** l)] for l in range(n - 1)]
+    last = [(0, 0)] * (2 ** (n - 1) - 1) + [(0, 1)]
+    return dict(levels=levels + [last], sinks=['0', '1'])
+
+
+def with_joins(prog):
+    """Insert join levels where a node has more than 4 incoming edges. A join is a node whose two
+    edges go to the same node (its bit does not matter); it takes up to 4 incoming edges and sends
+    2 on, so each join level halves the in-degree. Variables become explicit."""
+    levels = [list(lv) for lv in prog['levels']]
+    L = len(levels)
+    vars_ = [[var_of(prog, l, i) for i in range(len(levels[l]))] for l in range(L)]
+    out_levels, out_vars = [], []
+    widths = [len(lv) for lv in levels] + [len(prog['sinks'])]
+    for l in range(L):
+        cur, cur_vars = levels[l], vars_[l]
+        nxt_w = widths[l + 1]
+        while True:
+            indeg = [0] * nxt_w
+            for (s0, s1) in cur:
+                indeg[s0] += 1
+                indeg[s1] += 1
+            if max(indeg, default=0) <= 4:
+                break
+            # one join level: for each target, groups of 4 incoming edges in srcs order (bit 1, bit 0)
+            joins, idx = [], {}
+            for t in range(nxt_w):
+                ins = [(i, b) for i, succ in enumerate(cur) for b in (1, 0) if succ[b] == t]
+                for g in range(0, len(ins), 4):
+                    for e in ins[g:g + 4]:
+                        idx[e] = len(joins)
+                    joins.append((t, t))
+            cur = [(idx[(i, 0)], idx[(i, 1)]) for i in range(len(cur))]
+            out_levels.append(cur)
+            out_vars.append(cur_vars)
+            cur, cur_vars = joins, [0] * len(joins)
+        out_levels.append(cur)
+        out_vars.append(cur_vars)
+    # the loop appended the redirected levels as it went: rebuild in order
+    return dict(levels=out_levels, vars=out_vars, nvars=prog.get('nvars', L), sinks=prog['sinks'])
 
 
 def var_of(prog, l, i):
@@ -309,6 +360,14 @@ def simulate_input(cells, h0, T, out):
 
 if __name__ == '__main__':
     prog = MUXS if '--muxs' in sys.argv else PARITY3
+    if '--and3' in sys.argv:
+        prog = with_joins(AND3)
+        print('levels:', prog['levels'])
+    for a in sys.argv:
+        if a.startswith('--and='):
+            prog = with_joins(and_tree(int(a[6:])))
+            print('levels:', [len(lv) for lv in prog['levels']], 'join levels:',
+                  len(prog['levels']) - int(a[6:]))
     if '--components' in sys.argv:
         check_components(prog)
         sys.exit(0)

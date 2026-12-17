@@ -303,6 +303,20 @@ decides which components a route uses. **`readMany_reads`**: the program for
 `(if s then b else a) ⊕ s`, which reads `s` at levels 0 and 2 and reads `a` and `b` in one level,
 ends at the sink for its value for every input (one computed check, `readMany_catalogueP`).
 
+**In-degree above 4: join levels** (`Lpl/Joins.lean`, `Lpl/And3.lean`, `tools/bp_layout.py --and=N`).
+A node's conveyor has four merge roads, so a node takes at most four incoming edges (the
+catalogue check's `wellFormed` asks for it). **`withJoins`** inserts join levels where a node has
+more: a join is an ordinary node whose two edges go to the same node, so its bit does not matter;
+it takes up to four incoming edges and sends two on, so every join level halves the in-degree,
+and the layout and its theorems apply unchanged. **`dropLevel_eval`**: deleting a level whose nodes
+send both bits to the same node changes nothing the program computes; **`eval_congr`**: programs
+with the same levels and variables compute the same (both standard axioms only). So a program
+with joins needs only structural checks to compute the same as the original, not a check per
+input. **`and3_reads`**: `x₀ ∧ x₁ ∧ x₂` as a full binary tree (seven edges into the sink "0"), with
+one join level, for every input. The tool checks deeper chains of joins as well: `x₀ ∧ … ∧ x₃`
+(in-degree 15, two join levels; all 16 inputs, also by running the plain ant) and `x₀ ∧ … ∧ x₄`
+(in-degree 31, three join levels; all 188 components).
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
@@ -1206,10 +1220,11 @@ Every theorem uses only Lean's three standard axioms (`propext`, `Classical.choi
 (`Lpl/Checker1.lean`, `Lpl/Checker2.lean`, `Lpl/Checker3.lean`), and the finite facts about
 single model runs in `Lpl/Anywhere.lean`, `Lpl/Gadgets.lean`, `Lpl/Merge.lean` and
 `Lpl/MergeRoute.lean`, the route checks in `Lpl/NodeChain.lean`, `Lpl/LaneChain.lean`,
-`Lpl/Parity3.lean` and `Lpl/ReadMany.lean`, the gadget-reach bounds in `Lpl/Stair.lean` and
-`Lpl/Trees.lean`, the arithmetic check `layout3_check` in `Lpl/Spacing.lean`, the check
-`resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`, and the check `skelTree_check`
-over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The general lemmas in those files
+`Lpl/Parity3.lean`, `Lpl/ReadMany.lean` and `Lpl/And3.lean`, the gadget-reach bounds in
+`Lpl/Stair.lean` and `Lpl/Trees.lean`, the arithmetic check `layout3_check` in
+`Lpl/Spacing.lean`, the check `resTree_check` over all 2²¹ inputs in `Lpl/CompactChecker.lean`,
+and the check `skelTree_check` over all 2¹⁵ derivation candidates in `Lpl/DerivChecker.lean`. The
+general lemmas in those files
 use only the standard axioms. These replay thousands
 to tens of thousands of ant steps, or evaluate millions of cases, which is too slow for
 Lean's kernel on modest hardware, so they use `native_decide`, which also trusts Lean's compiler. Each such

@@ -93,17 +93,22 @@ def objAll (p : Program) (o : ℕ × ℕ) : Finset Pos :=
 
 /-! ## The checks -/
 
-/-- The program is well formed: level 0 has a node, every edge's target exists, and edge
-`2i` (bit 1) and `2i + 1` (bit 0) of node `i` go where the program says. -/
+/-- The program is well formed: level 0 has a node, every edge's target exists, edge `2i` (bit 1)
+and `2i + 1` (bit 0) of node `i` go where the program says, and no node has more than four
+incoming edges. -/
 def wellFormed (p : Program) : Bool :=
-  decide (0 < p.width 0) &&
+  (decide (0 < p.width 0) &&
     (List.range p.levels.length).all fun l => (List.range (p.width l)).all fun i =>
       [true, false].all fun b =>
         let j := 2 * i + if b then 0 else 1
         let succ := (p.levels.getD l []).getD i (0, 0)
         decide (j < (p.srcs l).length) &&
           decide (p.tgtOf l j = if b then succ.2 else succ.1) &&
-          decide (p.tgtOf l j < p.width (l + 1))
+          decide (p.tgtOf l j < p.width (l + 1))) &&
+    -- every node after level 0, and every sink, has at most four incoming edges (one per merge
+    -- road): a program with more needs join levels (`withJoins`, `Lpl/Joins.lean`)
+    (List.range p.levels.length).all fun l => (List.range (p.width (l + 1))).all fun t =>
+      decide ((p.roadsIn (l + 1) t).length ≤ 4)
 
 /-- The checks of one component (`objs`: the objects with their cells and boxes; `junks`: every
 component's stage and junk). -/
@@ -242,7 +247,7 @@ theorem wellFormed_facts {p : Program} (hc : p.catalogueCheck = true) :
         p.tgtOf l j < p.width (l + 1) := by
   simp only [catalogueCheck, wellFormed, Bool.and_eq_true, List.all_eq_true, List.mem_range,
     decide_eq_true_eq] at hc
-  obtain ⟨⟨⟨h0, hw⟩, -⟩, -⟩ := hc
+  obtain ⟨⟨⟨⟨h0, hw⟩, -⟩, -⟩, -⟩ := hc
   refine ⟨h0, fun l hl i hi b => ?_⟩
   have := hw l hl i hi b (by cases b <;> simp)
   exact ⟨this.1.1, this.1.2, this.2⟩
