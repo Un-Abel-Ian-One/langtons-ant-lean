@@ -104,3 +104,5 @@ import Lpl.SinkFacts
 import Lpl.SinkSep
 import Lpl.AssemblyFacts
 import Lpl.Assembly
+import Lpl.JoinTree
+import Lpl.JoinProofs

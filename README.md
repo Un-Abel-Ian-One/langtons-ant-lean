@@ -370,6 +370,14 @@ road into a node leaves its junk behind an entry), sinks and their final roads
 (`sink_road_clear`). **`sound_of_wellFormed`** assembles them into the facts the composition over
 stages needs (`Program.Sound`), which before needed a computed check of each program's catalogue.
 
+**Any in-degree: join trees** (`Lpl/JoinTree.lean`, `Lpl/JoinProofs.lean`, standard axioms only).
+**`joinTree`** inserts join levels wherever a node has more than four incoming edges: the edges
+into each target are ranked, and the edge of rank `r` goes to join `r / 4` of its target, which
+sends both bits on to the target; the join levels are split again until no node has more than
+four. **`joinTree_wellFormed`**, **`joinTree_eval`**: for every program whose successors exist, the
+program with join trees is well formed and computes the same; so **`reads_joinTree`**: the ant
+runs every such program, whatever its in-degree.
+
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
 and the layout conditions `PathOK` hold along the path, then the ant ends on a highway whose
