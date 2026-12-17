@@ -330,8 +330,23 @@ this line). **`encCheck_checkDeriv`**: what it accepts decodes to a derivation `
 `encCheck` accepts and that decodes back to it (each formula stored once, so every equality is
 a pointer equality). **`encCheckFor φ`** also asks that the last line hold a given formula `φ` (a
 fixed chain of lookups along `φ`): **`encCheckFor_provable`** and **`encCheckFor_complete`**. The
-classic derivation of `A → A` is 133 bits (`idBits_checkFor`, by the kernel). Next: compiling
-`encCheck` into a branching program of polynomial size.
+classic derivation of `A → A` is 133 bits (`idBits_checkFor`, by the kernel).
+
+**A branching program for derivations** (`Lpl/Auto.lean`, `Lpl/RegProg.lean`, `Lpl/EncProg.lean`,
+standard axioms only). Three layers. A **layered automaton** (states `0 … W-1`; at each step the
+state chooses which bit to read and where to go) is a layered read-many branching program, one
+level per step (**`Auto.eval_toProgram`**). A **register language** compiles to automata: two
+registers and a guard, and commands that read a `k`-bit field at an address computed from the
+registers and act on its value (load it, set the guard from it, or check it against a register
+or a constant under the guard); a state packs the registers, the guard and the field read so
+far, so the width is `2V³ + 1` for register values below `V` (**`RegProg.eval_toProgram`**).
+**`encCheckFor φ`** is a register program: the table node by node; each line's K, S, CP or
+modus ponens checks under a guard on its tag, re-deriving pointers from the line's own pointer so
+that two registers suffice; and the target, each subformula of `φ` checked at the end of its
+path from the last line's node. **`encProgram_eval`**: for `w ≥ 3`, the branching program
+`encProgram φ` (width `2 · 2^(3w) + 1`, a level per bit read) ends in the sink 1 exactly on the
+encodings of derivations of `φ`. For the sizes of the `A → A` example it has 1,641 levels of
+1,025 nodes, and run on the encoding it accepts it (and rejects a corrupted one).
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)

@@ -84,3 +84,6 @@ import Lpl.Joins
 import Lpl.And3
 import Lpl.DerivEncoding
 import Lpl.DerivComplete
+import Lpl.Auto
+import Lpl.RegProg
+import Lpl.EncProg
