@@ -17,10 +17,25 @@ The search is an analytic tableau that refutes the negation of the formula:
     formulas, given time (the completeness theorem); on others it may run forever, which is
     unavoidable (Church): it stops at --max-rounds.
 
+Before the tableau, a direct prover tries backward chaining: to prove A -> B assume A; to prove
+forall A, prove A over the lifted hypotheses and generalize; otherwise use a hypothesis, or one
+whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A; a
+contradiction from X and an instance ~X; an atom, last, by reductio. Both are tried and the
+shorter proof is kept.
+
 A closed tableau becomes a Hilbert derivation: a branch G1, ..., Gn is refuted by a proof of the
-chain G1 -> (G2 -> ... -> bot), bot = ~(p -> p) for a fixed closed atom p. Every tableau rule is a
-few derived rules (lifting under hypotheses, modus ponens under hypotheses, reductio, and
-generalization under hypotheses, as in `all_chain` of Lpl/FOLTaut.lean).
+chain G1 -> (G2 -> ... -> bot), bot = ~(p -> p) for a fixed closed atom p. The goal's leading ->
+and forall are stripped first (assume, generalize at the end), so only what is left is refuted.
+Every tableau rule is a few derived rules (lifting under hypotheses, modus ponens under
+hypotheses, reductio, and generalization under hypotheses, as in `all_chain` of
+Lpl/FOLTaut.lean). To keep the derivations short:
+  * each subtree works with exactly the hypotheses it uses, and its parent adds the missing ones
+    (2 lines each in front, about 5 elsewhere); unused steps are dropped;
+  * modus ponens under one hypothesis is one S step; deeper, it recurses from there;
+  * fixed propositional lemmas (A -> A, ex falso, reductio, double negation) are the shortest
+    proofs over all axiom instances, found by tools/condensed.py (TEMPLATES);
+  * ~(A -> B) is used in two ways (its consequences A and ~B, or reductio under A); both
+    translations are made and the shorter is kept.
 
 Syntax: P(x, y), ~A, A & B, A | B, A -> B, A <-> B, forall x. A, exists x. A; a quantifier
 reaches as far right as it can, so write (forall x. A) -> B for the narrow reading. Free
@@ -33,6 +48,7 @@ Usage:
 """
 
 import argparse
+import itertools
 import re
 import sys
 
@@ -143,10 +159,23 @@ def chain(gs, x):
     return x
 
 
+# shortest proofs over all axiom instances (tools/condensed.py), as proof trees: ('ax', k, [a, b, c])
+# for an axiom instance, ('mp', minor, major); formulas ('v', n), ('n', f), ('i', f, g).
+TEMPLATES = {
+    'id': ('mp', ('ax', 0, [('v', 0), ('v', 0), ('v', 0)]), ('mp', ('ax', 0, [('v', 0), ('i', ('v', 0), ('v', 0)), ('v', 0)]), ('ax', 1, [('v', 0), ('i', ('v', 0), ('v', 0)), ('v', 0)]))),
+    'efq': ('mp', ('ax', 0, [('n', ('v', 0)), ('n', ('v', 1)), ('v', 0)]), ('mp', ('mp', ('ax', 2, [('v', 0), ('v', 1), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('v', 1)), ('n', ('v', 0))), ('i', ('v', 0), ('v', 1))), ('n', ('v', 0)), ('v', 0)])), ('ax', 1, [('n', ('v', 0)), ('i', ('n', ('v', 1)), ('n', ('v', 0))), ('i', ('v', 0), ('v', 1))]))),
+    'efq2': ('mp', ('ax', 0, [('v', 0), ('n', ('v', 0)), ('v', 0)]), ('mp', ('mp', ('mp', ('mp', ('ax', 0, [('n', ('v', 0)), ('n', ('v', 1)), ('v', 0)]), ('mp', ('mp', ('ax', 2, [('v', 0), ('v', 1), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('v', 1)), ('n', ('v', 0))), ('i', ('v', 0), ('v', 1))), ('n', ('v', 0)), ('v', 0)])), ('ax', 1, [('n', ('v', 0)), ('i', ('n', ('v', 1)), ('n', ('v', 0))), ('i', ('v', 0), ('v', 1))]))), ('ax', 1, [('n', ('v', 0)), ('v', 0), ('v', 1)])), ('ax', 0, [('i', ('i', ('n', ('v', 0)), ('v', 0)), ('i', ('n', ('v', 0)), ('v', 1))), ('v', 0), ('v', 0)])), ('ax', 1, [('v', 0), ('i', ('n', ('v', 0)), ('v', 0)), ('i', ('n', ('v', 0)), ('v', 1))]))),
+    'raa_top': ('mp', ('mp', ('mp', ('ax', 0, [('v', 1), ('v', 0), ('v', 0)]), ('mp', ('ax', 0, [('v', 1), ('i', ('v', 0), ('v', 1)), ('v', 0)]), ('ax', 1, [('v', 1), ('i', ('v', 0), ('v', 1)), ('v', 1)]))), ('ax', 0, [('i', ('v', 1), ('v', 1)), ('i', ('n', ('v', 0)), ('n', ('i', ('v', 1), ('v', 1)))), ('v', 0)])), ('mp', ('ax', 2, [('i', ('v', 1), ('v', 1)), ('v', 0), ('v', 0)]), ('ax', 1, [('i', ('n', ('v', 0)), ('n', ('i', ('v', 1), ('v', 1)))), ('i', ('v', 1), ('v', 1)), ('v', 0)]))),
+    'dne': ('mp', ('ax', 0, [('n', ('n', ('v', 0))), ('v', 0), ('v', 0)]), ('mp', ('mp', ('mp', ('ax', 0, [('n', ('n', ('v', 0))), ('n', ('n', ('i', ('v', 0), ('n', ('n', ('v', 0)))))), ('v', 0)]), ('mp', ('mp', ('ax', 2, [('n', ('v', 0)), ('n', ('i', ('v', 0), ('n', ('n', ('v', 0))))), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('n', ('i', ('v', 0), ('n', ('n', ('v', 0)))))), ('n', ('n', ('v', 0)))), ('i', ('n', ('v', 0)), ('n', ('i', ('v', 0), ('n', ('n', ('v', 0))))))), ('n', ('n', ('v', 0))), ('v', 0)])), ('ax', 1, [('n', ('n', ('v', 0))), ('i', ('n', ('n', ('i', ('v', 0), ('n', ('n', ('v', 0)))))), ('n', ('n', ('v', 0)))), ('i', ('n', ('v', 0)), ('n', ('i', ('v', 0), ('n', ('n', ('v', 0))))))]))), ('mp', ('mp', ('ax', 2, [('i', ('v', 0), ('n', ('n', ('v', 0)))), ('v', 0), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('v', 0)), ('n', ('i', ('v', 0), ('n', ('n', ('v', 0)))))), ('i', ('i', ('v', 0), ('n', ('n', ('v', 0)))), ('v', 0))), ('n', ('n', ('v', 0))), ('v', 0)])), ('ax', 1, [('n', ('n', ('v', 0))), ('i', ('n', ('v', 0)), ('n', ('i', ('v', 0), ('n', ('n', ('v', 0)))))), ('i', ('i', ('v', 0), ('n', ('n', ('v', 0)))), ('v', 0))]))), ('ax', 1, [('n', ('n', ('v', 0))), ('i', ('v', 0), ('n', ('n', ('v', 0)))), ('v', 0)]))),
+    'dni': ('mp', ('mp', ('ax', 0, [('n', ('n', ('n', ('v', 0)))), ('v', 0), ('v', 0)]), ('mp', ('mp', ('mp', ('ax', 0, [('n', ('n', ('n', ('v', 0)))), ('n', ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))))), ('v', 0)]), ('mp', ('mp', ('ax', 2, [('n', ('n', ('v', 0))), ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0)))))), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))))), ('n', ('n', ('n', ('v', 0))))), ('i', ('n', ('n', ('v', 0))), ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0)))))))), ('n', ('n', ('n', ('v', 0)))), ('v', 0)])), ('ax', 1, [('n', ('n', ('n', ('v', 0)))), ('i', ('n', ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))))), ('n', ('n', ('n', ('v', 0))))), ('i', ('n', ('n', ('v', 0))), ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0)))))))]))), ('mp', ('mp', ('ax', 2, [('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))), ('n', ('v', 0)), ('v', 0)]), ('ax', 0, [('i', ('i', ('n', ('n', ('v', 0))), ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))))), ('i', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))), ('n', ('v', 0)))), ('n', ('n', ('n', ('v', 0)))), ('v', 0)])), ('ax', 1, [('n', ('n', ('n', ('v', 0)))), ('i', ('n', ('n', ('v', 0))), ('n', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))))), ('i', ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))), ('n', ('v', 0)))]))), ('ax', 1, [('n', ('n', ('n', ('v', 0)))), ('i', ('v', 0), ('n', ('n', ('n', ('v', 0))))), ('n', ('v', 0))]))), ('ax', 2, [('v', 0), ('n', ('n', ('v', 0))), ('v', 0)])),
+}
+
+
 class Deriv:
     """A derivation being built: each formula is proved once and reused."""
 
-    def __init__(self):
+    def __init__(self, nimp_by_raa=True):
+        self.nimp_by_raa = nimp_by_raa             # how to use ~(A -> B): see translate
         self.lines = []
         self.at = {}
         self.memo = {}
@@ -176,12 +205,25 @@ class Deriv:
     def gen(self, i): return self.add(All(self.f(i)), ('gen', i))
 
     # -- propositional
+    def template(self, name, *fs):
+        """A stored shortest proof, its variables 0, 1, 2 replaced by fs."""
+        def conv(t):
+            if t[0] == 'v':
+                return fs[t[1]] if t[1] < len(fs) else fs[0]
+            if t[0] == 'n':
+                return Neg(conv(t[1]))
+            return Imp(conv(t[1]), conv(t[2]))
+
+        def go(t):
+            if t[0] == 'ax':
+                a, b, c = (conv(u) for u in t[2])
+                return self.prop(t[1], a, b, c)
+            return self.mp(go(t[1]), go(t[2]))
+        return go(TEMPLATES[name])
+
     def ident(self, a):
-        """A -> A."""
-        s = self.prop(1, a, Imp(a, a), a)
-        k1 = self.prop(0, a, Imp(a, a))
-        k2 = self.prop(0, a, a)
-        return self.mp(k2, self.mp(k1, s))
+        """A -> A (5 lines)."""
+        return self.template('id', a)
 
     def klift(self, i, g):
         """From X, G -> X."""
@@ -208,12 +250,14 @@ class Deriv:
         return i
 
     def chain_mp_thm(self, gs, x, y):
-        """(gs ->* (X -> Y)) -> ((gs ->* X) -> (gs ->* Y))."""
+        """(gs ->* (X -> Y)) -> ((gs ->* X) -> (gs ->* Y)); one hypothesis: an S instance."""
         key = ('cmt', tuple(gs), x, y)
         if key in self.memo:
             return self.memo[key]
         if not gs:
             r = self.ident(Imp(x, y))
+        elif len(gs) == 1:
+            r = self.prop(1, gs[0], x, y)
         else:
             g = gs[0]
             t = self.chain_mp_thm(gs[1:], x, y)
@@ -226,11 +270,17 @@ class Deriv:
 
     def chain_mp(self, gs, i, j):
         """From gs ->* (X -> Y) and gs ->* X, gs ->* Y."""
+        if not gs:
+            return self.mp(j, i)
+        if len(gs) == 1:
+            return self.sdist(i, j)
         f = self.f(i)
         for _ in gs:
             f = f[2]
         x, y = f[1], f[2]
-        return self.mp(j, self.mp(i, self.chain_mp_thm(gs, x, y)))
+        t = self.chain_mp_thm(gs[1:], x, y)          # under the first hypothesis g:
+        a = self.klift(t, gs[0])                     # g -> (P -> (Q -> R))
+        return self.sdist(self.sdist(a, i), j)
 
     def hyp(self, gs, k):
         """gs ->* gs[k]."""
@@ -275,42 +325,104 @@ class Deriv:
             f = f[2]
         return self.mp(self.gen(i), self.all_chain(gs, f))
 
+    # -- weakening: from S ->* z to T ->* z, S a subsequence of T
+    def weaken_thm(self, T, S, z):
+        """(S ->* z) -> (T ->* z)."""
+        key = ('wk', tuple(T), tuple(S), z)
+        if key in self.memo:
+            return self.memo[key]
+        if T == S:
+            r = self.ident(chain(S, z))
+        elif S and T[0] == S[0]:
+            g, a, b = T[0], chain(S[1:], z), chain(T[1:], z)
+            r = self.mp(self.klift(self.weaken_thm(T[1:], S[1:], z), g), self.prop(1, g, a, b))
+        else:
+            w = self.weaken_thm(T[1:], S, z)
+            r = self.compose(w, self.prop(0, chain(T[1:], z), T[0]))
+        self.memo[key] = r
+        return r
+
+    def weaken(self, T, S, z, line):
+        """From S ->* z (line), T ->* z: hypotheses missing in front cost 2 lines each."""
+        if T == S:
+            return line
+        if S and T[0] == S[0]:
+            w = self.weaken_thm(T[1:], S[1:], z)
+            return self.sdist(self.klift(w, T[0]), line)
+        return self.klift(self.weaken(T[1:], S, z, line), T[0])
+
     # -- classical
     def efq(self, x, y):
-        """~X -> (X -> Y)."""
-        return self.compose(self.prop(0, Neg(x), Neg(y)), self.prop(2, x, y))
+        """~X -> (X -> Y) (7 lines)."""
+        return self.template('efq', x, y)
+
+    def efq2(self, x, y):
+        """X -> (~X -> Y) (15 lines)."""
+        return self.template('efq2', x, y)
 
     def raa(self, gs, i):
-        """From gs ->* (~A -> bot), gs ->* A."""
+        """From gs ->* (~A -> bot), gs ->* A, by (~A -> ~(p -> p)) -> A (11 lines)."""
         f = self.f(i)
         for _ in gs:
             f = f[2]
         a = f[1][1]
-        cp = self.chain_lift(self.prop(2, TOP, a), gs)       # (~A -> ~T) -> (T -> A)
-        ta = self.chain_mp(gs, cp, i)
-        return self.chain_mp(gs, ta, self.chain_lift(self.ident(P0), gs))
+        return self.chain_mp(gs, self.chain_lift(self.template('raa_top', a, P0), gs), i)
+
+    def contra(self, gs, i, j):
+        """From gs ->* X and gs ->* ~X, gs ->* bot."""
+        x = self.f(i)
+        for _ in gs:
+            x = x[2]
+        e = self.chain_lift(self.efq(x, BOT), gs)
+        return self.chain_mp(gs, self.chain_mp(gs, e, j), i)
+
+    def close(self, gs, a, b):
+        """gs ->* bot, with X = gs[a] and ~X = gs[b]: if one of them is the last hypothesis,
+        discharge it directly."""
+        n = len(gs) - 1
+        if b == n and a < n:                       # gs' ->* (~X -> bot) from X in gs'
+            return self.use(gs[:-1], self.efq2(gs[a], BOT), a)
+        if a == n and b < n:                       # gs' ->* (X -> bot) from ~X in gs'
+            return self.use(gs[:-1], self.efq(gs[a], BOT), b)
+        return self.contra(gs, self.hyp(gs, a), self.hyp(gs, b))
+
+    def neg_intro(self, a):
+        """(A -> bot) -> ~A: from A -> bot and ~~A, A (dne) and so bot; then reductio."""
+        key = ('ni', a)
+        if key not in self.memo:
+            g = [Imp(a, BOT), Neg(Neg(a))]
+            a_bot = self.weaken(g, [g[0]], Imp(a, BOT), self.hyp([g[0]], 0))   # g ->* (A -> bot)
+            bot = self.chain_mp(g, a_bot, self.chain_lift(self.dne(a), [g[0]]))
+            self.memo[key] = self.raa([g[0]], bot)
+        return self.memo[key]
+
+    def compose3(self, i, j, k):
+        return self.compose(self.compose(i, j), k)
 
     def dne(self, a):
-        """~~A -> A, proved in a context of one formula."""
-        g = [Neg(Neg(a)), Neg(a)]
-        return self.raa([g[0]], self.contra(g, self.hyp(g, 1), self.hyp(g, 0)))
+        """~~A -> A (17 lines)."""
+        return self.template('dne', a)
+
+    def dni(self, a):
+        """A -> ~~A (19 lines)."""
+        return self.template('dni', a)
 
     def nimp_left(self, a, b):
-        """~(A -> B) -> A."""
-        n = Neg(Imp(a, b))
-        g = [n, Neg(a), a, Neg(b)]
-        ab = self.raa(g[:3], self.contra(g, self.hyp(g, 2), self.hyp(g, 1)))
-        return self.raa([n], self.contra(g[:2], ab, self.hyp(g[:2], 0)))
+        """~(A -> B) -> A: CP from ~A -> ~~(A -> B)."""
+        ab = Imp(a, b)
+        pre = self.compose(self.efq(a, b), self.dni(ab))
+        return self.mp(pre, self.prop(2, Neg(ab), a))
 
     def nimp_right(self, a, b):
-        """~(A -> B) -> ~B."""
-        n = Neg(Imp(a, b))
-        g = [n, Neg(Neg(b)), a, Neg(b)]
-        ab = self.raa(g[:3], self.contra(g, self.hyp(g, 3), self.hyp(g, 1)))
-        return self.raa([n], self.contra(g[:2], ab, self.hyp(g[:2], 0)))
+        """~(A -> B) -> ~B: CP from ~~B -> ~~(A -> B)."""
+        ab = Imp(a, b)
+        pre = self.compose3(self.dne(b), self.prop(0, b, a), self.dni(ab))
+        return self.mp(pre, self.prop(2, Neg(ab), Neg(b)))
 
     def use(self, gs, lemma, k):
         """From the lemma H -> X and H = gs[k], gs ->* X."""
+        if k == len(gs) - 1:                       # gs ->* X is gs' ->* (H -> X)
+            return self.chain_lift(lemma, gs[:-1])
         return self.chain_mp(gs, self.chain_lift(lemma, gs), self.hyp(gs, k))
 
     def contra(self, gs, i, j):
@@ -404,86 +516,228 @@ def needs(node, n, memo):
     return r
 
 
-def translate(D, branch, kept, node, memo):
-    """A line proving gs ->* bot, gs the formulas of the branch at the positions `kept` (which
-    include every position the closed tableau below uses)."""
-    gs = [branch[p] for p in kept]
-    at = {p: q for q, p in enumerate(kept)}
+def translate(D, branch, node, memo):
+    """(line, ctx): the line proves gs ->* bot for gs the branch's formulas at the positions
+    ctx, exactly those the closed tableau below uses."""
     n = len(branch)
+    ctx = sorted(needs(node, n, memo))
+    gs = [branch[p] for p in ctx]
+    at = {p: q for q, p in enumerate(ctx)}
     k = node[0]
+
+    def child(br, nd, new):
+        """The child's refutation, weakened to gs followed by the new formulas it uses."""
+        line, c = translate(D, br, nd, memo)
+        used = [p for p in new if p in c]
+        T = [br[p] for p in ctx] + [br[p] for p in used]
+        return D.weaken(T, [br[p] for p in c], BOT, line), used
+
     if k == 'close':
-        return D.contra(gs, D.hyp(gs, at[node[1]]), D.hyp(gs, at[node[2]]))
+        return D.close(gs, at[node[1]], at[node[2]]), ctx
     if k == 'dneg':
         a = branch[node[1]][1][1]
         if n not in needs(node[2], n + 1, memo):
-            return translate(D, branch + [a], kept, node[2], memo)
-        child = translate(D, branch + [a], kept + [n], node[2], memo)   # gs ->* (A -> bot)
-        return D.chain_mp(gs, child, D.use(gs, D.dne(a), at[node[1]]))
+            return translate(D, branch + [a], node[2], memo)
+        line, _ = child(branch + [a], node[2], [n])                  # gs ->* (A -> bot)
+        return D.chain_mp(gs, line, D.use(gs, D.dne(a), at[node[1]])), ctx
     if k == 'nimp':
         a, b = branch[node[1]][1][1], branch[node[1]][1][2]
-        c = needs(node[2], n + 2, memo)
-        new = [p for p in (n, n + 1) if p in c]
-        line = translate(D, branch + [a, Neg(b)], kept + new, node[2], memo)
-        if n in c:                                   # gs ->* (A -> ...): discharge A first
+        if not needs(node[2], n + 2, memo) & {n, n + 1}:
+            return translate(D, branch + [a, Neg(b)], node[2], memo)
+        if D.nimp_by_raa:                            # gs, A ->* (~B -> bot) gives gs ->* (A -> B)
+            line, used = translate(D, branch + [a, Neg(b)], node[2], memo)
+            br = branch + [a, Neg(b)]
+            line = D.weaken(gs + [a, Neg(b)], [br[p] for p in used], BOT, line)
+            return D.contra(gs, D.raa(gs + [a], line), D.hyp(gs, at[node[1]])), ctx
+        line, used = child(branch + [a, Neg(b)], node[2], [n, n + 1])
+        if n in used:                                # gs ->* (A -> ...): discharge A first
             line = D.chain_mp(gs, line, D.use(gs, D.nimp_left(a, b), at[node[1]]))
-        if n + 1 in c:
+        if n + 1 in used:
             line = D.chain_mp(gs, line, D.use(gs, D.nimp_right(a, b), at[node[1]]))
-        return line
+        return line, ctx
     if k == 'imp':
         a, b = branch[node[1]][1], branch[node[1]][2]
-        left_needs = needs(node[2], n + 1, memo)
-        if n not in left_needs:
-            return translate(D, branch + [Neg(a)], kept, node[2], memo)
+        if n not in needs(node[2], n + 1, memo):
+            return translate(D, branch + [Neg(a)], node[2], memo)
         if n not in needs(node[3], n + 1, memo):
-            return translate(D, branch + [b], kept, node[3], memo)
-        left = translate(D, branch + [Neg(a)], kept + [n], node[2], memo)  # gs ->* (~A -> bot)
-        right = translate(D, branch + [b], kept + [n], node[3], memo)      # gs ->* (B -> bot)
+            return translate(D, branch + [b], node[3], memo)
+        left, _ = child(branch + [Neg(a)], node[2], [n])            # gs ->* (~A -> bot)
+        right, _ = child(branch + [b], node[3], [n])                # gs ->* (B -> bot)
         b_ = D.chain_mp(gs, D.hyp(gs, at[node[1]]), D.raa(gs, left))
-        return D.chain_mp(gs, right, b_)
+        return D.chain_mp(gs, right, b_), ctx
     if k == 'nall':
         a = branch[node[1]][1][1]
         lifted = [lift(g) for g in branch]
-        if n not in needs(node[2], n + 1, memo):
-            return translate(D, lifted + [Neg(a)], kept, node[2], memo)
-        child = translate(D, lifted + [Neg(a)], kept + [n], node[2], memo)  # gs^ ->* (~A -> bot)
-        all_a = D.gen_chain(gs, D.raa([lift(g) for g in gs], child))       # gs ->* forall A
-        return D.contra(gs, all_a, D.hyp(gs, at[node[1]]))
+        line, _ = child(lifted + [Neg(a)], node[2], [n])
+        if n not in needs(node[2], n + 1, memo):     # the witness is unused: gs^ ->* bot
+            all_bot = D.gen_chain(gs, line)                          # gs ->* forall bot
+            e = D.chain_lift(D.allE(BOT, 0), gs)                     # forall bot -> bot
+            return D.chain_mp(gs, e, all_bot), ctx
+        all_a = D.gen_chain(gs, D.raa([lift(g) for g in gs], line))  # gs ->* forall A
+        return D.contra(gs, all_a, D.hyp(gs, at[node[1]])), ctx
     if k == 'round':
-        new, child = node[1], node[2]
+        new, nd = node[1], node[2]
         m = len(new)
-        c = needs(child, n + m, memo)
-        used = [q for q in range(m) if n + q in c]
-        line = translate(D, branch + [x[2] for x in new], kept + [n + q for q in used], child, memo)
+        line, used = child(branch + [x[2] for x in new], nd, list(range(n, n + m)))
+        used = [p - n for p in used]
         for r in reversed(range(len(used))):                           # discharge the instances
-            ctx = gs + [new[q][2] for q in used[:r]]
+            cx = gs + [new[q][2] for q in used[:r]]
             i, t, g = new[used[r]]
-            e = D.chain_mp(ctx, D.chain_lift(D.allE(branch[i][1], t), ctx), D.hyp(ctx, at[i]))
-            line = D.chain_mp(ctx, line, e)
-        return line
+            e = D.chain_mp(cx, D.chain_lift(D.allE(branch[i][1], t), cx), D.hyp(cx, at[i]))
+            line = D.chain_mp(cx, line, e)
+        return line, ctx
     raise ValueError(k)
+
+
+def match(pat, goal, k, d=0, binds=None):
+    """Bindings of the k outer quantifiers of a pattern (their variables are, at depth d inside
+    it, d .. d + k - 1) that make it equal to goal, or None."""
+    if binds is None:
+        binds = {}
+    if pat[0] != goal[0]:
+        return None
+    t = pat[0]
+    if t == 'atom':
+        if pat[1] != goal[1] or len(pat[2]) != len(goal[2]):
+            return None
+        for x, y in zip(pat[2], goal[2]):
+            if x < d:
+                ok = y == x
+            elif x < d + k:                       # a quantified variable: bind it
+                if y < d:
+                    return None
+                ok = binds.setdefault(x - d, y - d) == y - d
+            else:
+                ok = y == x - k
+            if not ok:
+                return None
+        return binds
+    if t == 'neg':
+        return match(pat[1], goal[1], k, d, binds)
+    if t == 'imp':
+        return (match(pat[1], goal[1], k, d, binds) is not None and
+                match(pat[2], goal[2], k, d, binds) is not None) and binds or None
+    return match(pat[1], goal[1], k, d + 1, binds)
+
+
+def instances(D, gs, i, terms_):
+    """(line, formula) for every instance of the hypothesis gs[i] = forall ... body with the
+    given terms (for its leading quantifiers, outermost first)."""
+    line, f = D.hyp(gs, i), gs[i]
+    for t in terms_:
+        line = D.chain_mp(gs, D.chain_lift(D.allE(f[1], t), gs), line)
+        f = instantiate(f[1], t)
+    return line, f
+
+
+def direct(D, gs, goal, depth):
+    """A short proof of gs ->* goal by backward chaining, or None: use a hypothesis, or one
+    whose instance A1 -> ... -> Am -> goal has premises proved the same way; ~A by refuting A;
+    bot from X and ~X; an atom, last, by reductio."""
+    if goal in gs:
+        return D.hyp(gs, gs.index(goal))
+    if goal[0] == 'imp':
+        return direct(D, gs + [goal[1]], goal[2], depth)
+    if goal[0] == 'all':
+        r = direct(D, [lift(g) for g in gs], goal[1], depth)
+        return r if r is None else D.gen_chain(gs, r)
+    if depth == 0:
+        return None
+    if goal == BOT:                               # a contradiction: X and an instance ~X
+        cands = terms(gs)
+        for i, h in enumerate(gs):
+            k, body = 0, h
+            while body[0] == 'all':
+                k, body = k + 1, body[1]
+            if body[0] != 'neg':
+                continue
+            for ts in itertools.product(cands, repeat=k):
+                line, f = instances(D, gs, i, ts)
+                sub = direct(D, gs, f[1], depth - 1)
+                if sub is not None:
+                    return D.contra(gs, sub, line)
+        return None
+    if goal[0] == 'neg':
+        r = direct(D, gs + [goal[1]], BOT, depth)
+        if r is not None:
+            return D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r)
+    for i, h in enumerate(gs):
+        k, body = 0, h
+        while body[0] == 'all':
+            k, body = k + 1, body[1]
+        prem, concl = [], body
+        while True:
+            b = match(concl, goal, k)
+            if b is not None:
+                line, f = instances(D, gs, i, [b.get(k - 1 - j, 0) for j in range(k)])
+                ok = True
+                for _ in prem:
+                    sub = direct(D, gs, f[1], depth - 1)
+                    if sub is None:
+                        ok = False
+                        break
+                    line = D.chain_mp(gs, line, sub)
+                    f = f[2]
+                if ok and f == goal:
+                    return line
+            if concl[0] != 'imp':
+                break
+            prem.append(concl[1])
+            concl = concl[2]
+    if goal[0] == 'atom':                          # reductio: refute ~goal
+        r = direct(D, gs + [Neg(goal)], BOT, depth - 1)
+        if r is not None:
+            return D.raa(gs, r)
+    return None
+
+
+def goal_frames(phi):
+    """Strip the goal's leading -> and forall: to prove A -> B, assume A and prove B (free: the
+    chain is the formula); to prove forall A, prove A over the lifted hypotheses, then
+    generalize. Returns the hypotheses, the remaining goal, and the contexts to generalize at."""
+    gs, gens = [], []
+    goal = phi
+    while goal[0] in ('imp', 'all'):
+        if goal[0] == 'imp':
+            gs.append(goal[1])
+            goal = goal[2]
+        else:
+            gens.append(list(gs))
+            gs = [lift(g) for g in gs]
+            goal = goal[1]
+    return gs, goal, gens
 
 
 def prove(phi, max_rounds=6, limit=200000):
     """A derivation of phi (list of (formula, justification)), or None."""
     stats = {'nodes': 0, 'limit': limit}
+    D = Deriv()
+    r = direct(D, [], phi, 3)                       # backward chaining: short when it works
+    best = prune(D.lines, r) if r is not None else None
+    gs, goal, gens = goal_frames(phi)
+    start = gs + [Neg(goal)]
     tree = None
     try:
         for budget in range(max_rounds + 1):
-            tree = refute([Neg(phi)], budget, frozenset(), stats)
+            tree = refute(start, budget, frozenset(), stats)
             if tree:
                 break
     except TimeoutError:
-        return None, stats
+        return best, stats
     if not tree:
-        return None, stats
-    D = Deriv()
-    memo = {}
-    kept = sorted(needs(tree, 1, memo))
-    assert kept == [0], 'the refutation must use the negated goal'
-    bot_line = translate(D, [Neg(phi)], kept, tree, memo)               # ~phi -> bot
-    D.raa([], bot_line)
-    # keep only what the last line needs, renumbered
-    return prune(D.lines, D.at[phi]), stats
+        return best, stats
+    for mode in (True, False):                     # two ways to use ~(A -> B): keep the shorter
+        D = Deriv(nimp_by_raa=mode)
+        line, ctx = translate(D, start, tree, {})
+        line = D.weaken(start, [start[p] for p in ctx], BOT, line)  # gs ->* (~goal -> bot)
+        line = D.raa(gs, line)                                       # gs ->* goal
+        for outer in reversed(gens):                                 # generalize, innermost first
+            line = D.gen_chain(outer, line)
+        assert D.f(line) == phi
+        lines = prune(D.lines, line)
+        if best is None or len(lines) < len(best):
+            best = lines
+    return best, stats
 
 
 def prune(lines, top):

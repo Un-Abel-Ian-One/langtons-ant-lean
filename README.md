@@ -1402,21 +1402,42 @@ found by deciding.
 
 **First-order proof search** (`tools/fo_search.py`). A formula goes in; a derivation for the
 checker of `Lpl/FOL.lean` comes out, checked by a copy of `checkDeriv`, and the kernel can check
-it too. The search is an analytic tableau that refutes the negation: `¬¬A` adds `A`, `¬(A → B)`
-adds `A` and `¬B`, `A → B` splits; `∀A` is instantiated with the branch's variables in rounds,
-under a budget raised step by step; `¬∀A` lifts the whole branch and adds `¬A`, so with de Bruijn
-variables the new variable 0 is the witness and nothing has to be renamed. By the completeness
-theorem the search succeeds on every valid formula, given time; on others it may run forever, as
-it must (Church). A closed branch `G₁, …, Gₙ` becomes a proof of `G₁ → (… → (Gₙ → ⊥))`, with
-`⊥ = ¬(p → p)` for a fixed closed atom, and each tableau rule a few derived rules: modus ponens and
-reductio under hypotheses, and generalization under hypotheses through `∀` over `→` (as
-`all_chain`). Only the hypotheses a subtree uses are kept, and steps whose results are unused are
-dropped. The proofs are long, from 396 lines for `P(v) → P(v)` to a few thousand (1,186 for the
-quantifier swap, which takes 13 lines by hand); the kernel checks them in chunks of 100 lines
-(`checkDeriv_append`), each chunk its own theorem. `LplCerts/FOSearch/`: the quantifier swap
-`(∀x ∀y R(x,y)) → ∀y ∀x R(x,y)` and the drinker paradox `∃x (P(x) → ∀y P(y))`, found by the
-search and checked by the kernel (`searchSwap_checks`, `searchDrinker_checks`; about 4.5 minutes
-and 3.5 GB each).
+it too. Two searches run, and the shorter proof is kept:
+
+* **Backward chaining**: to prove `A → B`, assume `A`; to prove `∀A`, prove `A` over the lifted
+  hypotheses and generalize; otherwise use a hypothesis, or one whose instance
+  `A₁ → … → Aₘ → goal` has premises proved the same way; `¬A` by refuting `A`; a contradiction from
+  `X` and an instance `¬X`; an atom, last, by reductio.
+* **An analytic tableau**, complete: it refutes the negation of what is left of the goal. `¬¬A`
+  adds `A`, `¬(A → B)` adds `A` and `¬B`, `A → B` splits; `∀A` is instantiated with the branch's
+  variables in rounds, under a budget raised step by step; `¬∀A` lifts the whole branch and adds
+  `¬A`, so with de Bruijn variables the new variable 0 is the witness and nothing has to be
+  renamed. By the completeness theorem it succeeds on every valid formula, given time; on others it
+  may run forever, as it must (Church).
+
+A closed branch `G₁, …, Gₙ` becomes a proof of `G₁ → (… → (Gₙ → ⊥))`, `⊥ = ¬(p → p)` for a fixed
+closed atom, and each tableau rule a few derived rules under hypotheses (modus ponens, reductio,
+generalization through `∀` over `→`, as `all_chain`). To keep this short, each subtree works with
+exactly the hypotheses it uses (its parent adds the others, 2 lines each in front); modus ponens
+under one hypothesis is a single S step; and the fixed propositional lemmas (`A → A`, ex falso,
+reductio, double negation) are the shortest proofs over all axiom instances, found by
+`tools/condensed.py`. Derivation lengths, in lines:
+
+| formula | first version | now |
+|---|---|---|
+| `(∀x ∀y R(x,y)) → ∀y ∀x R(x,y)` | 2,078 | 13 (the proof by hand in `Lpl/FOL.lean` has 13) |
+| `(∀x (P(x) → Q(x))) → (∀x P(x)) → ∀x Q(x)` | 2,599 | 58 |
+| `(∀x P(x)) → ∃x P(x)` | 926 | 115 |
+| `(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)` | 2,478 | 234 |
+| `∃x (P(x) → ∀y P(y))` (drinker) | 2,802 | 241 |
+| `¬∃x ∀y (R(y,x) ↔ ¬R(y,y))` (barber) | 3,295 | 257 |
+| `(∃x P(x) → ∃x Q(x)) → ∃x (P(x) → Q(x))` | 7,596 | 465 |
+
+The kernel checks a derivation in chunks of 100 lines (`checkDeriv_append`), each chunk its own
+theorem. `LplCerts/FOSearch/`: the quantifier swap, the drinker, the barber and
+`(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)`, found by the search and checked by the kernel
+(`searchSwap_checks`, `searchDrinker_checks`, `searchBarber_checks`, `searchExAll_checks`; 10 to
+25 seconds each).
 
 ```sh
 python3 tools/fo_search.py '(exists x. forall y. R(x,y)) -> forall y. exists x. R(x,y)'

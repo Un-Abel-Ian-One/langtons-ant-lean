@@ -17,3 +17,5 @@ import LplCerts.Condensed
 import LplCerts.Condensed23
 import LplCerts.FOSearch.Swap
 import LplCerts.FOSearch.Drinker
+import LplCerts.FOSearch.Barber
+import LplCerts.FOSearch.ExAll
