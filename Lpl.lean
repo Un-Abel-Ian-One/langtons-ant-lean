@@ -87,3 +87,4 @@ import Lpl.DerivComplete
 import Lpl.Auto
 import Lpl.RegProg
 import Lpl.EncProg
+import Lpl.EncSize

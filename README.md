@@ -347,6 +347,9 @@ path from the last line's node. **`encProgram_eval`**: for `w ≥ 3`, the branch
 `encProgram φ` (width `2 · 2^(3w) + 1`, a level per bit read) ends in the sink 1 exactly on the
 encodings of derivations of `φ`. For the sizes of the `A → A` example it has 1,641 levels of
 1,025 nodes, and run on the encoding it accepts it (and rejects a corrupted one).
+**`encProgram_width`**, **`encProgram_levels`** (`Lpl/EncSize.lean`): every level has
+`2 · 2^(3w) + 1` nodes, and there are at most `(w + 1)(4M + 76N + size φ · (depth φ + 4)) + 1`
+levels; so the program is polynomial in `2^w`, the number of lines and the size of `φ`.
 
 **The path theorem** (`Lpl/PathThm.lean`). A path is a list of gadgets (straight `k`, left
 turn, right turn). `path_correct`: if the starting layout satisfies the invariant (`Inv.init`)
