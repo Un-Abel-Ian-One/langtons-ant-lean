@@ -1361,6 +1361,19 @@ atom counting its argument list), so **`FDims.antSize`**: at most
 nodes, polynomial in `2^w` (which bounds the numbers of nodes, claims and lines) and the size of
 `φ`.
 
+**Monadic first-order logic is decidable** (`Lpl/Monadic.lean`, standard axioms only). In the
+monadic fragment every atom has one argument (`Formula.monadic`). An element's *type* is which of
+the formula's `k` relation symbols it satisfies, `k` bits, and the formula cannot tell elements of
+the same type apart: **`transfer`**, a map onto a list of elements that keeps the relation symbols
+keeps truth (`evalF`, with `∀` ranging over the list). **`decideM`** evaluates `φ` for every
+nonempty set of types and every assignment of its free variables, and **`decideM_iff`**: for
+monadic `φ`, `decideM φ = true` exactly when `φ` is valid. **`small_countermodel`**: a monadic
+formula that is not valid fails in a structure with at most `2^k` elements (Löwenheim's finite
+model property). By soundness, every provable monadic formula passes (`provable_decideM`), and
+what fails is not provable (`not_provable_of_decideM`). Examples, by the kernel: `∀x P x → ∃x P x`
+and `∀x (P x → Q x) → (∀x P x → ∀x Q x)` are valid; `∃x P x → ∀x P x` is not provable. The other
+direction, valid ⇒ provable, is the completeness theorem, still to come.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
