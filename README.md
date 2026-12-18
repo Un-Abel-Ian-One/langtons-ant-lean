@@ -1307,6 +1307,21 @@ and **`u4_ant_never_id`**, joining the ant to `Lpl/Ulrich.lean`: whatever the wi
 the ant never accepts a derivation of `p → p` from u4. The ant theorems rest on the gadget facts,
 like every layout theorem (see "Trust and axioms").
 
+**A finite-readout barrier, as for the highway** (`Lpl/U4Barrier.lean`, standard axioms only).
+The ant's barrier `no_finite_abelian_readout` says that no readout of the starting grid through a
+finite abelian group decides the highway's direction. The same kind of barrier holds for
+derivability: **`no_finite_readout`**, for any finite set `V`, any readout `ψ` of formulas in `V`
+for which `ψ (X → Y)` depends only on `ψ X` and `ψ Y` (every finite matrix under a fixed
+valuation is one), and any property `P` of `V`, it is false that a formula follows from u4
+exactly when `P (ψ F)`. The proof is the ant's pigeonhole argument. u4's theorems include the
+chain `C (A k) (B k) s` (`chain_derivable`), with `(A (k+1), B (k+1)) = (B k → s, A k → s)`. Two
+levels `m ≠ n` get the same readout, so the mixed formula `C (A m) (B n) s` reads like a theorem,
+but it is not one: u4's invariant relates `A i` to `B j` only when `i = j` (`R_chain`,
+`mixed_not_derivable`). So the ant can check a given derivation from u4, but no finite summary of
+a formula decides whether it has one. (Whether some finite *matrix*, which ranges over all
+valuations, separates u4's theorems from `p → p` is a different question, and open: searches,
+ours included, find none of small size.)
+
 ## A verified prover
 
 Standard axioms only. Completeness says a derivation of every tautology exists; here a program
