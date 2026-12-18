@@ -543,6 +543,17 @@ conjecture. The barriers limit how the conjecture can be proved; they cannot sup
 contradiction a proof of it needs. The same holds for the single-axiom barrier
 `no_finite_readout` below.
 
+The same file draws **the boundary** in one theorem. Encoding a question into ants, read off as
+"the ant settles", only works for a question with a "no" answer somewhere, and under the
+conjecture every ant says "yes" (`no_encoding_two_answers`). So, side by side with
+`no_encoding_of_conjecture` for halting, no encoding of derivability from Ulrich's u4 works under
+the conjecture, because `p → p` does not follow from u4 (`no_u4_encoding_of_conjecture`,
+`u4_encoding_refutes_conjecture`). **`conjecture_boundary`**: the conjecture implies that settling
+is decided by a finite readout and that neither halting nor u4-derivability can be encoded as
+settling. Every implication runs from the conjecture: a barrier for settling, a working encoding,
+or any question with two answers carried by settling would each refute it, and none of them can
+prove it.
+
 ## The conjecture restated: every ant becomes a head
 
 `Lpl/HeadIff.lean`, standard axioms only. A **head** at `g ∈ G` (`IsHead g s`) is a state
