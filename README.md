@@ -1611,6 +1611,25 @@ python3 tools/fo_search.py --examples
 python3 tools/fo_search.py --explain --lean NAME --module LplCerts/FOSearch/NAME.lean --build 'FORMULA'
 ```
 
+**Σ₁-completeness** (`Lpl/Sigma1.lean`, standard axioms only). Arithmetic written in this
+logic, which has relations but no function symbols or built-in equality: `E` (=), `Z` (zero), `S`
+(successor), `A` (+), `M` (·), `L` (≤). The theory `Qp` is a finite list of 30 axioms true in ℕ
+(`std_realize`): Robinson's Q written with relations, equality and congruence, and four facts about
+`≤`. **Δ₀** formulas use only bounded quantifiers `∀ x ≤ y`; **Σ₁** formulas are Δ₀ formulas behind
+`∃`s. The proof is semantic: in every model of `Qp` the numerals form a copy of ℕ (`E_num`,
+`A_num`, `M_num`, `L_num`), everything below a numeral is a numeral (`L_num_below`), so Δ₀
+formulas mean the same as in ℕ (`delta0_absolute`) and true Σ₁ formulas stay true (`sigma1_up`).
+With the completeness theorem: **`sigma1_complete`**, every true Σ₁ sentence is provable from `Qp`.
+
+* **`pi1_principle`**: if `Qp` does not prove a Σ₁ sentence `σ`, then `¬σ` is true in ℕ. A Π₁
+  statement ("every `n` passes a check") that cannot be refuted is true. This is why the Riemann
+  hypothesis, which is equivalent to a Π₁ statement, cannot be unprovable and false: if false, a
+  counterexample is a finite check, and the check is a proof of its negation. The highway
+  conjecture is Π₂ (`highwayConjecture_pi2`), so no such argument applies to it.
+* **`sigma1_ant`**: for every true Σ₁ sentence there is an input on which the ant, running the
+  first-order checker, accepts a proof of it from `Qp`. Example: `twoSq`, "some nonzero `x` has
+  `x · x = x + x`", with `twoSq_provable` and `twoSq_ant`.
+
 ## Experiments (Python, in `tools/`)
 
 These are explorations, not proofs. Most concern the highway conjecture, which remains open.
