@@ -1451,16 +1451,61 @@ system; the shortest proofs over all axiom instances of `(A → ¬(B → B)) →
 `¬(A → B) → A` are longer than 21 (`tools/condensed.py`), and modus ponens under `k` hypotheses
 costs about `10k` lines.
 
-The kernel checks a derivation in chunks of 100 lines (`checkDeriv_append`), each chunk its own
-theorem. `LplCerts/FOSearch/`: the quantifier swap, the drinker, the barber and
-`(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)`, found by the search and checked by the kernel
-(`searchSwap_checks`, `searchDrinker_checks`, `searchBarber_checks`, `searchExAll_checks`; 10 to
-25 seconds each).
+**Search, optimise, verify, explain.** One command runs the whole pipeline: the search finds
+proofs by the three routes and keeps the shortest, a copy of `checkDeriv` checks it, `--module`
+writes it as a Lean module (checked by the kernel in chunks of 100 lines, `checkDeriv_append`,
+each chunk its own theorem), `--build` has the kernel check it, and `--explain` prints a proof for
+people that follows the route that won. A backward-chaining proof reads as a direct argument:
+assumptions, arbitrary elements, which hypothesis gives each step, at which elements and from
+what. A tableau reads as a proof by contradiction, with witnesses and cases. Either way elements
+are named when first mentioned (so the two cases of a split reuse the same names), `∃`, `∧` and
+`↔` are shown as such, and unused steps are left out. The module carries it in its header. For
+example:
+
+```
+Assume ∀x (P(x) → Q(x)).
+Assume ∃x P(x).
+∃x Q(x): suppose ∀x ¬Q(x).
+  ∃x P(x) contradicts ∀x ¬P(x), which holds:
+    Let a be arbitrary.
+    ¬P(a): suppose P(a).
+      By ∀x ¬Q(x) at a: ¬Q(a); but Q(a), a contradiction.
+        Q(a): by ∀x (P(x) → Q(x)) at a, from P(a).
+This proves (∀x (P(x) → Q(x))) → (∃x P(x)) → ∃x Q(x).
+```
+
+The proof for people and the derivation are two proofs of the same formula: the derivation
+(407 lines here) is the one the kernel checks. The proof behind the text is always translated
+and checked too, so every proof for people is backed by a checked derivation of the same shape.
+
+**Test problems.** All 18 of the Pelletier problems tried (F. J. Pelletier, *Seventy-five problems
+for testing automatic theorem provers*, J. Automated Reasoning 2, 1986; numbers 19–25, 27, 30–32,
+35, 36 and 39–42, 44: those without equality or function symbols) are proved, with derivations of
+126 to about 3,500 lines, in 1 second to 3 minutes each. P23, P35 and P41 are in
+`LplCerts/FOSearch/` (`searchP23_checks`, `searchP35_checks`, `searchP41_checks`; 9 s, 38 s and
+2 minutes for the kernel). Of the harder ones, P34 (Andrews' challenge), P38 and P45 are proved
+too (11,951, 3,913 and 4,005 lines, in under 2 minutes each). P46 and P47 (Schubert's
+steamroller) are not: each round of the search instantiates every universal hypothesis at every
+element, and P46 needs three rounds, where the tableau passes 2 million nodes; P47 runs out of
+time (15 minutes). Choosing instances by what they could close would be the next step.
+
+**A proof found by the search.** Given only the statement, the search proves that a reflexive
+Euclidean relation is an equivalence relation, `(∀x R(x,x)) → (∀x ∀y ∀z ((R(x,y) ∧ R(x,z)) →
+R(y,z))) → ((∀x ∀y (R(x,y) → R(y,x))) ∧ ∀x ∀y ∀z ((R(x,y) ∧ R(y,z)) → R(x,z)))`. Its proof for
+people, in `LplCerts/FOSearch/Equiv.lean`, is the usual argument: for symmetry, from `R(a,b)` and
+`R(a,a)` Euclideanness gives `R(b,a)`; for transitivity, from `R(a,b)` and `R(a,a)` it gives
+`R(b,a)`, and then from `R(b,a)` and `R(b,c)` it gives `R(a,c)`.
+The derivation has 1,327 lines (backward chaining; the tableau's was 3,772); the kernel accepts
+it (`searchEquiv_checks`) in about 2.5 minutes on the 8 GB Raspberry Pi, with a peak of 4.4 GB. `LplCerts/FOSearch/`: the quantifier swap, the
+drinker, the barber, `(∃x ∀y R(x,y)) → ∀y ∃x R(x,y)` and the example above, each with its proof
+for people, found by the search and checked by the kernel (`searchSwap_checks`,
+`searchDrinker_checks`, `searchBarber_checks`, `searchExAll_checks`, `searchExImp_checks`; 6 to 22
+seconds each).
 
 ```sh
 python3 tools/fo_search.py '(exists x. forall y. R(x,y)) -> forall y. exists x. R(x,y)'
 python3 tools/fo_search.py --examples
-python3 tools/fo_search.py --lean NAME --module LplCerts/FOSearch/NAME.lean 'FORMULA'
+python3 tools/fo_search.py --explain --lean NAME --module LplCerts/FOSearch/NAME.lean --build 'FORMULA'
 ```
 
 ## Experiments (Python, in `tools/`)

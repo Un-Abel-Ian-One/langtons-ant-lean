@@ -48,7 +48,12 @@ Syntax: P(x, y), ~A, A & B, A | B, A -> B, A <-> B, forall x. A, exists x. A; a 
 reaches as far right as it can, so write (forall x. A) -> B for the narrow reading. Free
 variables are allowed (the formula is then read with them universally).
 
+The whole pipeline: search, keep the shortest proof, check it (a copy of checkDeriv), write it
+for the Lean kernel (--lean, --module) and check it there (--build), and print a proof for people
+(--explain): the tableau as a proof by contradiction, which --module also puts in the header.
+
 Usage:
+    python3 tools/fo_search.py --explain --lean NAME --module LplCerts/FOSearch/NAME.lean --build F
     python3 tools/fo_search.py '(forall x. forall y. R(x,y)) -> forall y. forall x. R(x,y)'
     python3 tools/fo_search.py --lean NAME 'exists x. (P(x) -> forall y. P(y))'   # drinker
     python3 tools/fo_search.py --examples
@@ -56,6 +61,7 @@ Usage:
 
 import argparse
 import itertools
+import os
 import re
 import sys
 
@@ -183,6 +189,7 @@ class Deriv:
 
     def __init__(self, nimp_by_raa=True, neg_by_raa=False, quant=True):
         self.quant = quant                         # False: forall-formulas are letters
+        self.why = {}                              # line -> how direct found it
         self.nimp_by_raa = nimp_by_raa             # how to use ~(A -> B): see translate
         self.neg_by_raa = neg_by_raa               # how direct proves ~A: see direct
         self.lines = []
@@ -405,6 +412,17 @@ class Deriv:
             self.memo[key] = self.raa([g[0]], bot)
         return self.memo[key]
 
+    def conj_intro(self, a, b):
+        """A -> (B -> A & B), A & B being ~(A -> ~B): from A, B and A -> ~B a contradiction."""
+        key = ('ci', a, b)
+        if key not in self.memo:
+            g = [a, b, Imp(a, Neg(b))]
+            nb = self.chain_mp(g, self.hyp(g, 2), self.hyp(g, 0))     # A, B, A -> ~B |- ~B
+            bot = self.contra(g, self.hyp(g, 1), nb)                   # ... |- bot
+            ni = self.chain_lift(self.neg_intro(g[2]), g[:2])          # A, B |- (.. -> bot) -> ~..
+            self.memo[key] = self.chain_mp(g[:2], ni, bot)
+        return self.memo[key]
+
     def compose3(self, i, j, k):
         return self.compose(self.compose(i, j), k)
 
@@ -497,26 +515,28 @@ def refute(branch, budget, done, stats, quant=True):
     return None
 
 
-def needs(node, n, memo):
-    """The positions (below n, the branch length) of the formulas the closed tableau uses."""
-    key = (id(node), n)
+def needs(node, n, memo, keep_nall=False):
+    """The positions (below n, the branch length) of the formulas the closed tableau uses. With
+    keep_nall a ~forall step counts as used even when its witness is not (the skeleton needs
+    that: its parent tautology uses the generalized lemma against ~forall A)."""
+    key = (id(node), n, keep_nall)
     if key in memo:
         return memo[key]
     k = node[0]
     if k == 'close':
         r = {node[1], node[2]}
     elif k == 'dneg':
-        c = needs(node[2], n + 1, memo)
+        c = needs(node[2], n + 1, memo, keep_nall)
         r = c if n not in c else (c - {n}) | {node[1]}
-    elif k == 'nall':                    # kept even with an unused witness (see skeleton)
-        c = needs(node[2], n + 1, memo)
-        r = (c - {n}) | {node[1]}
+    elif k == 'nall':
+        c = needs(node[2], n + 1, memo, keep_nall)
+        r = (c - {n}) | {node[1]} if keep_nall or n in c else c
     elif k == 'nimp':
-        c = needs(node[2], n + 2, memo)
+        c = needs(node[2], n + 2, memo, keep_nall)
         r = c if not c & {n, n + 1} else (c - {n, n + 1}) | {node[1]}
     elif k == 'imp':
-        left = needs(node[2], n + 1, memo)
-        right = needs(node[3], n + 1, memo)
+        left = needs(node[2], n + 1, memo, keep_nall)
+        right = needs(node[3], n + 1, memo, keep_nall)
         if n not in left:
             r = left
         elif n not in right:
@@ -525,7 +545,7 @@ def needs(node, n, memo):
             r = (left | right) - {n} | {node[1]}
     else:                                                    # round
         m = len(node[1])
-        c = needs(node[2], n + m, memo)
+        c = needs(node[2], n + m, memo, keep_nall)
         used = [q for q in range(m) if n + q in c]
         r = (c - set(range(n, n + m))) | {node[1][q][0] for q in used}
     memo[key] = r
@@ -652,6 +672,14 @@ def instances(D, gs, i, terms_):
     return line, f
 
 
+def instantiate_line(D, gs, line, f, ts):
+    """Instantiate the leading quantifiers of the formula f (proved by line under gs)."""
+    for t in ts:
+        line = D.chain_mp(gs, D.chain_lift(D.allE(f[1], t), gs), line)
+        f = instantiate(f[1], t)
+    return line, f
+
+
 def views(body):
     """What a hypothesis says: itself; for ~(A -> B) also A and ~B; for ~~A also A; again for
     those. Each with the steps that get it: 'nl', 'nr', 'dne'."""
@@ -689,14 +717,21 @@ def direct(D, gs, goal, depth):
     """A short proof of gs ->* goal by backward chaining, or None: use a hypothesis (or what it
     says: views), or one whose instance A1 -> ... -> Am -> goal has premises proved the same way;
     ~A by refuting A (or, with D.neg_by_raa, ~~A); bot from X and an instance ~X; an atom, last,
-    by reductio."""
+    by reductio. D.why records, for each line returned, how it was found (for explain_direct)."""
+    def ret(line, node):
+        # A -> B under gs is B under gs + [A]: key both. Keep the FIRST way a line was found: a
+        # line found again later (lines are shared) may be found from itself, a loop; the first
+        # way only uses lines recorded before it, so the records stay well-founded.
+        D.why.setdefault((line, len(gs)), node)
+        return line
     if goal in gs:
-        return D.hyp(gs, gs.index(goal))
+        return ret(D.hyp(gs, gs.index(goal)), ('hyp', goal))
     if goal[0] == 'imp':
-        return direct(D, gs + [goal[1]], goal[2], depth)
+        r = direct(D, gs + [goal[1]], goal[2], depth)
+        return r if r is None else ret(r, ('assume', goal[1], r, goal))
     if goal[0] == 'all' and D.quant:
         r = direct(D, [lift(g) for g in gs], goal[1], depth)
-        return r if r is None else D.gen_chain(gs, r)
+        return r if r is None else ret(D.gen_chain(gs, r), ('arb', r, goal))
     if depth == 0:
         return None
     if goal == BOT:            # a contradiction: X and an instance A1 -> ... -> Am -> ~X
@@ -704,52 +739,75 @@ def direct(D, gs, goal, depth):
         for i, h in enumerate(gs):
             k, body = strip_all(h, D.quant)
             for v, steps in views(body):
-                m, c = 0, v
+                k2, vb = strip_all(v, D.quant)
+                m, c = 0, vb
                 while c[0] == 'imp':
                     m, c = m + 1, c[2]
-                if c[0] != 'neg' or (steps and m):
+                if c[0] != 'neg':
                     continue
-                for ts in itertools.product(cands, repeat=k):
-                    line, f = instances(D, gs, i, ts)
+                for ts in itertools.product(cands, repeat=k + k2):
+                    line, f = instances(D, gs, i, ts[:k])
                     line, f = apply_steps(D, gs, line, f, steps)
+                    line, f = instantiate_line(D, gs, line, f, ts[k:])
+                    inst, subs = f, []
                     for _ in range(m):
                         sub = direct(D, gs, f[1], depth - 1)
                         if sub is None:
                             break
+                        subs.append(sub)
                         line, f = D.chain_mp(gs, line, sub), f[2]
                     else:
                         sub = direct(D, gs, f[1], depth - 1)
                         if sub is not None:
-                            return D.contra(gs, sub, line)
+                            return ret(D.contra(gs, sub, line),
+                                       ('contra', h, list(ts), inst, subs, f, sub))
         return None
+    if goal[0] == 'neg' and goal[1][0] == 'imp' and goal[1][2][0] == 'neg':   # A & B
+        a, b = goal[1][1], goal[1][2][1]
+        ra = direct(D, gs, a, depth)
+        rb = direct(D, gs, b, depth) if ra is not None else None
+        if rb is not None:
+            ci = D.chain_lift(D.conj_intro(a, b), gs)
+            return ret(D.chain_mp(gs, D.chain_mp(gs, ci, ra), rb), ('conj', ra, rb, goal))
     if goal[0] == 'neg':
         if D.neg_by_raa:
             r = direct(D, gs + [Neg(goal)], BOT, depth)
             if r is not None:
-                return D.raa(gs, r)
+                return ret(D.raa(gs, r), ('raa', Neg(goal), r, goal))
         else:
             r = direct(D, gs + [goal[1]], BOT, depth)
             if r is not None:
-                return D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r)
+                return ret(D.chain_mp(gs, D.chain_lift(D.neg_intro(goal[1]), gs), r),
+                           ('raa', goal[1], r, goal))
     for i, h in enumerate(gs):
         k, body = strip_all(h, D.quant)
         for view, steps in views(body):
-            prem, concl = [], view
+            k2, vb = strip_all(view, D.quant)        # a view may be quantified itself
+            K = k + k2
+            prem, concl = [], vb
             while True:
-                b = match(concl, goal, k) if not steps or not prem else None
+                b = match(concl, goal, K)
                 if b is not None:
-                    line, f = instances(D, gs, i, [b.get(k - 1 - j, 0) for j in range(k)])
-                    line, f = apply_steps(D, gs, line, f, steps)
-                    ok = True
-                    for _ in prem:
-                        sub = direct(D, gs, f[1], depth - 1)
-                        if sub is None:
-                            ok = False
-                            break
-                        line = D.chain_mp(gs, line, sub)
-                        f = f[2]
-                    if ok and f == goal:
-                        return line
+                    free_ = [j for j in range(K) if K - 1 - j not in b]   # not fixed by the goal
+                    cands = terms(gs + [goal]) if free_ else [0]
+                    for choice in itertools.product(cands, repeat=len(free_)):
+                        pick = dict(zip(free_, choice))
+                        ts = [b[K - 1 - j] if K - 1 - j in b else pick[j] for j in range(K)]
+                        line, f = instances(D, gs, i, ts[:k])
+                        line, f = apply_steps(D, gs, line, f, steps)
+                        line, f = instantiate_line(D, gs, line, f, ts[k:])
+                        inst, subs, ok = f, [], True
+                        for _ in prem:
+                            sub = direct(D, gs, f[1], depth - 1)
+                            if sub is None:
+                                ok = False
+                                break
+                            subs.append(sub)
+                            line = D.chain_mp(gs, line, sub)
+                            f = f[2]
+                        if ok and f == goal:
+                            return ret(line, ('use', h, view if steps else None, ts, inst,
+                                              subs, goal))
                 if concl[0] != 'imp':
                     break
                 prem.append(concl[1])
@@ -757,7 +815,7 @@ def direct(D, gs, goal, depth):
     if goal[0] == 'atom':                          # reductio: refute ~goal
         r = direct(D, gs + [Neg(goal)], BOT, depth - 1)
         if r is not None:
-            return D.raa(gs, r)
+            return ret(D.raa(gs, r), ('raa', Neg(goal), r, goal))
     return None
 
 
@@ -855,7 +913,7 @@ def skeleton(D, branch, node, memo, conclusion):
     branch but its last formula, ~conclusion): its first-order steps become facts (forall
     instances: one axiom each; witnesses: lemmas, generalized), and the rest one tautology."""
     n = len(branch)
-    ctx = sorted(p for p in needs(node, n, memo) if p < n - 1)
+    ctx = sorted(p for p in needs(node, n, memo, True) if p < n - 1)
     gs = [branch[p] for p in ctx]
     facts = []
 
@@ -871,15 +929,15 @@ def skeleton(D, branch, node, memo, conclusion):
             collect(br + [f[1], Neg(f[2])], nd[2])
         elif k == 'imp':
             f = br[nd[1]]
-            if m not in needs(nd[2], m + 1, memo):
+            if m not in needs(nd[2], m + 1, memo, True):
                 collect(br + [Neg(f[1])], nd[2])
-            elif m not in needs(nd[3], m + 1, memo):
+            elif m not in needs(nd[3], m + 1, memo, True):
                 collect(br + [f[2]], nd[3])
             else:
                 collect(br + [Neg(f[1])], nd[2])
                 collect(br + [f[2]], nd[3])
         elif k == 'round':
-            c = needs(nd[2], m + len(nd[1]), memo)
+            c = needs(nd[2], m + len(nd[1]), memo, True)
             for q, (i, t, g) in enumerate(nd[1]):
                 if m + q in c:
                     facts.append(D.allE(br[i][1], t))
@@ -887,7 +945,7 @@ def skeleton(D, branch, node, memo, conclusion):
         elif k == 'nall':
             a = br[nd[1]][1][1]
             lifted = [lift(g) for g in br] + [Neg(a)]
-            used = sorted(p for p in needs(nd[2], m + 1, memo) if p < m)
+            used = sorted(p for p in needs(nd[2], m + 1, memo, True) if p < m)
             sub = skeleton(D, lifted, nd[2], memo, a)              # gs^ ->* A
             facts.append(D.gen_chain([br[p] for p in used], sub))   # gs ->* forall A
     collect(branch, node)
@@ -926,8 +984,11 @@ def prove(phi, max_rounds=6, limit=200000):
             lines = prune(D.lines, r)
             if best is None or len(lines) < len(best):
                 best = lines
+                stats['route'] = 'backward chaining'
+                stats['direct'] = (D, r)
     gs, goal, gens = goal_frames(phi)
     start = gs + [Neg(goal)]
+    stats['start'] = start
     tree = None
     try:
         for budget in range(max_rounds + 1):
@@ -938,6 +999,7 @@ def prove(phi, max_rounds=6, limit=200000):
         return best, stats
     if not tree:
         return best, stats
+    stats['tree'] = tree
     try:                                           # skeleton + tautology, when worth it
         if best is not None and len(best) <= 60:
             raise StopIteration
@@ -949,6 +1011,7 @@ def prove(phi, max_rounds=6, limit=200000):
         stats['skeleton'] = len(lines)
         if best is None or len(lines) < len(best):
             best = lines
+            stats['route'] = 'skeleton + tautologies'
     except StopIteration:
         stats['skeleton'] = 'skipped'
     except (AssertionError, RecursionError) as e:
@@ -962,8 +1025,11 @@ def prove(phi, max_rounds=6, limit=200000):
             line = D.gen_chain(outer, line)
         assert D.f(line) == phi
         lines = prune(D.lines, line)
+        assert check(lines) is None, 'the tableau translation fails the check'
+        stats['tableau_lines'] = min(stats.get('tableau_lines', len(lines)), len(lines))
         if best is None or len(lines) < len(best):
             best = lines
+            stats['route'] = 'tableau'
     return best, stats
 
 
@@ -1085,12 +1151,12 @@ class Parser:
         return len(bound) + self.free.index(v)
 
 
-def parse(text):
+def parse(text, with_free=False):
     p = Parser(text)
     f = p.formula([])
     if p.peek() is not None:
         raise SyntaxError('unexpected ' + p.peek())
-    return f, p.rels
+    return (f, p.rels, p.free) if with_free else (f, p.rels)
 
 
 def show(f, names=None, depth=0, rels=None):
@@ -1111,6 +1177,343 @@ def show(f, names=None, depth=0, rels=None):
             return f'({go(f[1], d)} -> {go(f[2], d)})'
         return f'(forall x{d}. {go(f[1], d + 1)})'
     return go(f, depth)
+
+
+# ---------------------------------------------------------------- a proof for people
+
+BOUND = ['x', 'y', 'z', 'u', 'w', 's', 't']
+WITNESS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'k', 'm', 'n']
+
+
+def pretty(f, env, rels):
+    """f with names: free variable i is env[i]; bound variables x, y, z, ...; ~forall~ as exists,
+    ~(A -> ~B) as A and B (A <-> B when they are converse implications)."""
+    inv = {v: k for k, v in (rels or {}).items()}
+
+    def var(i, bound):
+        if i < len(bound):
+            return bound[i]
+        i -= len(bound)
+        return env[i] if i < len(env) else f'v{i}'
+
+    def fresh(bound):
+        for b in BOUND:
+            if b not in bound and b not in env:
+                return b
+        return f'x{len(bound)}'
+
+    def binary(g):                 # shown with a binary connective at the top
+        if g[0] == 'imp':
+            return True
+        return g[0] == 'neg' and g[1][0] == 'imp' and g[1][2][0] == 'neg'
+
+    def iff(g):                    # shown as A <-> B
+        if not (g[0] == 'neg' and g[1][0] == 'imp' and g[1][2][0] == 'neg'):
+            return False
+        a, b = g[1][1], g[1][2][1]
+        return a[0] == 'imp' and b[0] == 'imp' and a[1] == b[2] and a[2] == b[1]
+
+    def body(g, bound):            # a quantifier's body: bracketed if binary
+        return go(g, bound, not binary(g))
+
+    def go(f, bound, top=False):
+        t = f[0]
+        if t == 'atom':
+            n = inv.get(f[1], f'R{f[1]}')
+            return n + ('(' + ', '.join(var(x, bound) for x in f[2]) + ')' if f[2] else '')
+        if t == 'neg':
+            g = f[1]
+            if g[0] == 'all' and g[1][0] == 'neg':
+                v = fresh(bound)
+                r = f'∃{v} {body(g[1][1], [v] + bound)}'
+                return r if top else f'({r})'
+            if g[0] == 'imp' and g[2][0] == 'neg':
+                a, b = g[1], g[2][1]
+                if a[0] == 'imp' and b[0] == 'imp' and a[1] == b[2] and a[2] == b[1]:
+                    r = f'{go(a[1], bound)} ↔ {go(a[2], bound)}'
+                else:
+                    r = f'{go(a, bound)} ∧ {go(b, bound)}'
+                return r if top else f'({r})'
+            return '¬' + go(g, bound, g[0] == 'all')
+        if t == 'imp':             # A -> B -> C and A -> B & C need no brackets; A -> (B <-> C) does
+            r = f'{go(f[1], bound)} → {go(f[2], bound, not iff(f[2]))}'
+            return r if top else f'({r})'
+        v = fresh(bound)
+        r = f'∀{v} {body(f[1], [v] + bound)}'
+        return r if top else f'({r})'
+    return go(f, [], True)
+
+
+class Elem:
+    """An element of a readable proof. It gets its name when the text first mentions it, so
+    elements the text never mentions use up no names, and the two cases of a split can reuse
+    the same names."""
+    __slots__ = ('name',)
+
+    def __init__(self, name=None):
+        self.name = name
+
+
+def free_vars(f, depth=0, acc=None):
+    """The free de Bruijn indices of f, as indices at the top level."""
+    acc = set() if acc is None else acc
+    t = f[0]
+    if t == 'atom':
+        acc.update(v - depth for v in f[2] if v >= depth)
+    elif t == 'neg':
+        free_vars(f[1], depth, acc)
+    elif t == 'imp':
+        free_vars(f[1], depth, acc)
+        free_vars(f[2], depth, acc)
+    else:
+        free_vars(f[1], depth + 1, acc)
+    return acc
+
+
+def name_elem(e, env):
+    """e's name, choosing one now if it has none: the first not taken by an element in env (the
+    elements the text can still mention here)."""
+    if e.name is None:
+        used = {x.name for x in env if x.name is not None}
+        e.name = next((w for w in WITNESS if w not in used), None) or \
+            next(f'a{i}' for i in itertools.count(1) if f'a{i}' not in used)
+    return e.name
+
+
+def pretty_env(f, env, rels):
+    """pretty, naming the elements of env that f mentions."""
+    for i in free_vars(f):
+        if i < len(env):
+            name_elem(env[i], env)
+    return pretty(f, [x.name or '?' for x in env], rels)
+
+
+def explain(phi, stats, rels, free=()):
+    """The search's tableau as a proof by contradiction, for people."""
+    out = []
+    env = [Elem(w) for w in free]
+
+    def new_elem(env):
+        e = Elem()
+        name_elem(e, env)
+        return e
+
+    P = lambda f, e: pretty_env(f, e, rels)
+    goal = phi
+    while goal[0] in ('imp', 'all'):                 # the goal's leading -> and forall
+        if goal[0] == 'imp':
+            out.append(f'Assume {P(goal[1], env)}.')
+            goal = goal[2]
+        else:
+            w = new_elem(env)
+            env = [w] + env
+            out.append(f'Let {w.name} be arbitrary.')
+            goal = goal[1]
+    start = stats['start']
+    quiet = set()                  # positions whose ~~ removal is already said
+    if goal[0] == 'neg' and goal[1][0] == 'imp' and goal[1][2][0] == 'neg':   # a conjunction
+        out.append(f'We show {P(goal, env)}. Suppose not: not both '
+                   f'{P(goal[1][1], env)} and {P(goal[1][2][1], env)}.')
+        quiet.add(len(start) - 1)
+    elif goal[0] == 'neg':
+        out.append(f'We show {P(goal, env)}. Suppose {P(goal[1], env)}.')
+        quiet.add(len(start) - 1)
+    else:
+        out.append(f'We show {P(goal, env)}. Suppose not: {P(Neg(goal), env)}.')
+    memo = {}
+
+    def say(ind, text):
+        out.append('  ' * ind + text)
+
+    def shown(f):                  # what a formula says, ~~A read as A
+        return f[1][1] if f[0] == 'neg' and f[1][0] == 'neg' else f
+
+    def denial(a, env):            # ~A in words: ~(X and Y) as "not both X and Y"
+        if a[0] == 'neg' and a[1][0] == 'imp' and a[1][2][0] == 'neg':
+            return f'not both {P(a[1][1], env)} and {P(a[1][2][1], env)}'
+        return P(shown(Neg(a)), env)
+
+    def walk(branch, node, env, ind, quiet):
+        n = len(branch)
+        k = node[0]
+        if k == 'close':
+            older = branch[min(node[1], node[2])]
+            say(ind, f'This contradicts {P(shown(older), env)}.')
+            return
+        if k == 'dneg':
+            a = branch[node[1]][1][1]
+            if n in needs(node[2], n + 1, memo) and node[1] not in quiet:
+                say(ind, f'So {P(a, env)}.')
+            return walk(branch + [a], node[2], env, ind, quiet)
+        if k == 'nimp':
+            f = branch[node[1]]
+            a, b = f[1][1], f[1][2]
+            c = needs(node[2], n + 2, memo)
+            got = [P(shown(x), env) for p, x in ((n, a), (n + 1, Neg(b))) if p in c]
+            if got:
+                say(ind, f'From {P(f, env)}: ' + ' and '.join(got) + '.')
+            return walk(branch + [a, Neg(b)], node[2], env, ind, quiet | {n + 1})
+        if k == 'imp':
+            f = branch[node[1]]
+            a, b = f[1], f[2]
+            na = shown(Neg(a))
+            if n not in needs(node[2], n + 1, memo):
+                return walk(branch + [Neg(a)], node[2], env, ind, quiet)
+            if n not in needs(node[3], n + 1, memo):
+                return walk(branch + [b], node[3], env, ind, quiet)
+            if na == b:                              # either way B
+                say(ind, f'By {P(f, env)}, {P(b, env)} either way.')
+                return walk(branch + [b], node[3], env, ind, quiet)
+            if node[2][0] == 'close':                # ~A is refuted at once: modus ponens
+                say(ind, f'From {P(a, env)} and {P(f, env)}: {P(b, env)}.')
+                return walk(branch + [b], node[3], env, ind, quiet)
+            if node[3][0] == 'close':                # B is refuted at once: modus tollens
+                say(ind, f'From {P(shown(Neg(b)), env)} and {P(f, env)}: {denial(a, env)}.')
+                return walk(branch + [Neg(a)], node[2], env, ind, quiet | {n})
+            say(ind, f'By {P(f, env)}, {denial(a, env)} or {P(b, env)}.')
+            say(ind, f'Case {denial(a, env)}:')
+            walk(branch + [Neg(a)], node[2], env, ind + 1, quiet | {n})
+            say(ind, f'Case {P(b, env)}:')
+            walk(branch + [b], node[3], env, ind + 1, quiet)
+            return
+        if k == 'nall':
+            f = branch[node[1]]
+            w = Elem()                 # named when first mentioned
+            env2 = [w] + env
+            if n not in needs(node[2], n + 1, memo):   # the witness is not used: say nothing
+                return walk([lift(g) for g in branch] + [Neg(f[1][1])], node[2], env2, ind,
+                            quiet)
+            name_elem(w, env2)
+            say(ind, f'From {P(f, env)}, take {w.name} with {P(shown(Neg(f[1][1])), env2)}.')
+            return walk([lift(g) for g in branch] + [Neg(f[1][1])], node[2], env2, ind,
+                        quiet | {n})
+        if k == 'round':
+            new, child = node[1], node[2]
+            c = needs(child, n + len(new), memo)
+            env2 = list(env)
+            for q, (i, t, g) in enumerate(new):
+                while t >= len(env2):
+                    env2.append(Elem())
+                if n + q in c:
+                    fresh_ = env2[t].name is None      # not mentioned before: any element
+                    name_elem(env2[t], env2)
+                    where = f'an arbitrary {env2[t].name}' if fresh_ else env2[t].name
+                    say(ind, f'Taking {where} in {P(branch[i], env2)}: {P(g, env2)}.')
+            return walk(branch + [x[2] for x in new], child, env2, ind, quiet)
+
+    walk(start, stats['tree'], env, 0, frozenset(quiet))
+    out.append(f'This proves {pretty(phi, list(free), rels)}.')
+    return out
+
+
+def explain_direct(phi, stats, rels, free=()):
+    """A backward-chaining proof (direct), for people: assumptions, arbitrary elements, the parts
+    of a conjunction, which hypothesis gives each step and from what, contradictions."""
+    D, top = stats['direct']
+    out = []
+    used_names = set(free)
+
+    def new_name():
+        for w in WITNESS:
+            if w not in used_names:
+                used_names.add(w)
+                return w
+        w = f'a{len(used_names)}'
+        used_names.add(w)
+        return w
+
+    P = lambda f, e: pretty(f, e, rels)
+
+    def say(ind, text):
+        out.append('  ' * ind + text)
+
+    def names(ts, env):            # new elements get a name here (env grows in place)
+        out_ = []
+        for t in ts:
+            fresh = t >= len(env)
+            while t >= len(env):
+                env.append(new_name())
+            out_.append(f'an arbitrary {env[t]}' if fresh else env[t])
+        return ', '.join(out_)
+
+    def goal_of(line, n):
+        node = D.why[(line, n)]
+        return node[1] if node[0] == 'hyp' else node[-1]
+
+    onpath = set()             # a loop in D.why would print forever: fail at once instead
+
+    def go(line, n, env, ind):
+        assert (line, n) not in onpath, f'loop in the proof records at line {line}'
+        onpath.add((line, n))
+        try:
+            go_(line, n, env, ind)
+        finally:
+            onpath.discard((line, n))
+
+    def go_(line, n, env, ind):
+        node = D.why[(line, n)]
+        k = node[0]
+        if k == 'hyp':
+            return
+        if k == 'assume':
+            say(ind, f'Assume {P(node[1], env)}.')
+            return go(node[2], n + 1, env, ind)
+        if k == 'arb':
+            w = new_name()
+            say(ind, f'Let {w} be arbitrary.')
+            return go(node[1], n, [w] + list(env), ind)
+        if k == 'conj':
+            g = node[3]
+            parts = [(node[1], g[1][1]), (node[2], g[1][2][1])]
+            assumed = [D.why[(x, n)][0] == 'hyp' for x, _ in parts]
+            if all(assumed):
+                say(ind, f'Both {P(parts[0][1], env)} and {P(parts[1][1], env)} are assumed.')
+                return
+            say(ind, f'We show {P(parts[0][1], env)} and {P(parts[1][1], env)}.')
+            for (x, f), a in zip(parts, assumed):
+                if a:
+                    say(ind + 1, f'{P(f, env)}: assumed.')
+                else:              # separate subproofs: names introduced in one are free again
+                    saved = set(used_names)
+                    go(x, n, list(env), ind + 1)
+                    used_names.clear()
+                    used_names.update(saved)
+            return
+        if k == 'raa':
+            g = node[3]
+            say(ind, f'{P(g, env)}: suppose {P(shown_(node[1]), env)}.')
+            return go(node[2], n + 1, env, ind + 1)
+        if k == 'use':
+            h, view, ts, inst, subs, goal = node[1:]
+            at = f' at {names(ts, env)}' if ts else ''
+            src = P(h, env) + at
+            if view is not None and inst != goal:
+                src += f', which gives {P(inst, env)}'
+            at = ''
+            pre = [goal_of(sb, n) for sb in subs]
+            frm = (', from ' + ' and '.join(P(x, env) for x in pre)) if pre else ''
+            say(ind, f'{P(goal, env)}: by {src}{at}{frm}.')
+            for sb in subs:
+                go(sb, n, env, ind + 1)
+            return
+        if k == 'contra':
+            h, ts, inst, subs, negx, sub = node[1:]
+            if not ts and not subs and inst == h:    # h itself is ~X
+                say(ind, f'{P(h, env)} contradicts {P(negx[1], env)}, which holds:')
+                go(sub, n, env, ind + 1)
+                return
+            at = f' at {names(ts, env)}' if ts else ''
+            say(ind, f'By {P(h, env)}{at}: {P(inst, env)}; but {P(negx[1], env)}, a contradiction.')
+            for sb in subs + [sub]:
+                go(sb, n, env, ind + 1)
+            return
+
+    def shown_(f):
+        return f[1][1] if f[0] == 'neg' and f[1][0] == 'neg' else f
+
+    go(top, 0, list(free), 0)
+    out.append(f'This proves {P(phi, list(free))}.')
+    return out
 
 
 def lean_file(name, text, phi, lines, chunk=100):
@@ -1152,7 +1555,9 @@ def lean_file(name, text, phi, lines, chunk=100):
     target = ref(phi)
     chunks = [rows[a:a + chunk] for a in range(0, len(rows), chunk)]
     n = len(chunks)
-    out = [f'-- {text}', f'-- found by tools/fo_search.py: {len(lines)} lines, '
+    import textwrap
+    out = [f'-- {x}' for x in textwrap.wrap(text, 96, break_on_hyphens=False)] + [
+           f'-- found by tools/fo_search.py: {len(lines)} lines, '
            f'{len(defs)} formulas, checked in {n} chunks', ''] + defs + ['']
     for c, rs in enumerate(chunks):
         out += ['set_option maxRecDepth 100000 in',
@@ -1207,7 +1612,7 @@ EXAMPLES = [
 
 
 def run(text, args):
-    phi, rels = parse(text)
+    phi, rels, free = parse(text, with_free=True)
     lines, stats = prove(phi, args.max_rounds, args.limit)
     if lines is None:
         print(f'{text}\n  no proof found ({stats["nodes"]} tableau nodes)')
@@ -1215,9 +1620,39 @@ def run(text, args):
     bad = check(lines)
     assert bad is None, f'line {bad} fails the check'
     assert lines[-1][0] == phi
-    print(f'{text}\n  proved: {len(lines)} lines ({stats["nodes"]} tableau nodes; '
+    print(f'{text}\n  proved: {len(lines)} lines by {stats.get("route")} '
+          f'({stats["nodes"]} tableau nodes, as a derivation {stats.get("tableau_lines")} lines; '
           f'skeleton {stats.get("skeleton")}), checked')
-    return phi, lines
+    if stats.get('route') == 'backward chaining' and 'direct' in stats:
+        readable = explain_direct(phi, stats, rels, free)
+    else:
+        readable = explain(phi, stats, rels, free) if 'tree' in stats else None
+    return phi, lines, readable
+
+
+def wrap_line(line, width=100):
+    """A line of the readable proof, wrapped to width, continuation lines indented more."""
+    import textwrap
+    ind = len(line) - len(line.lstrip())
+    return textwrap.wrap(line.strip(), width, initial_indent=' ' * ind,
+                         subsequent_indent=' ' * (ind + 4), break_on_hyphens=False) or ['']
+
+
+def build(module):
+    """Check a written module with Lean's kernel (lake build)."""
+    import shutil
+    import subprocess
+    import time
+    lake = shutil.which('lake') or os.path.expanduser('~/.elan/bin/lake')
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    name = os.path.relpath(os.path.abspath(module), root)[:-5].replace(os.sep, '.')
+    t0 = time.time()
+    r = subprocess.run([lake, 'build', name], cwd=root, capture_output=True, text=True)
+    ok = r.returncode == 0 and 'error' not in r.stdout
+    print(f'  Lean kernel: {name} {"accepted" if ok else "FAILED"} ({time.time() - t0:.0f} s)')
+    if not ok:
+        print(r.stdout[-2000:], r.stderr[-2000:])
+    return ok
 
 
 def main():
@@ -1227,6 +1662,9 @@ def main():
     ap.add_argument('--module', metavar='PATH',
                     help='with --lean: write a whole Lean module there (e.g. LplCerts/FOSearch/X.lean)')
     ap.add_argument('--show', action='store_true', help='print the derivation')
+    ap.add_argument('--explain', action='store_true', help='print a proof for people')
+    ap.add_argument('--build', action='store_true',
+                    help='with --module: check the module with the Lean kernel (lake build)')
     ap.add_argument('--examples', action='store_true')
     ap.add_argument('--max-rounds', type=int, default=6)
     ap.add_argument('--limit', type=int, default=200000, help='tableau nodes at most')
@@ -1238,22 +1676,31 @@ def main():
     if not args.formula:
         ap.error('give a formula, or --examples')
     r = run(args.formula, args)
+    if r and args.explain and r[2]:
+        print()
+        print('\n'.join(r[2]))
+        print()
     if r and args.show:
-        phi, lines = r
+        phi, lines, _ = r
         for n, (f, j) in enumerate(lines):
             jj = j[0] + (' ' + ' '.join(map(str, j[1:])) if j[0] in ('mp', 'gen') else '')
             print(f'{n:4}  {show(f)}   [{jj}]')
     if r and args.lean:
-        body = lean_file(args.lean, args.formula, *r)
+        body = lean_file(args.lean, args.formula, r[0], r[1])
         if args.module:
-            head = ['/-', 'A first-order proof found by `tools/fo_search.py`:', '',
-                    f'    {args.formula}', '',
+            readable = ['A proof for people, following the proof the search found (the derivation',
+                        'below is a Hilbert proof of the same formula):', ''] + \
+                [w for x in (r[2] or []) for w in wrap_line('    ' + x)] + ['']
+            head = ['/-', 'A first-order proof found by `tools/fo_search.py`:', ''] + \
+                wrap_line(f'    {args.formula}') + [''] + readable + [
                     'The derivation is for the checker of `Lpl/FOL.lean`; the kernel checks it in chunks',
                     '(`checkDeriv_append`). By `provable_iff_ant` (`Lpl/FOLAnt.lean`) the ant accepts it.',
                     'Generated: do not edit.', '-/', 'import Lpl.FOL', '', 'namespace Ant.FOL', '']
             with open(args.module, 'w') as fh:
                 fh.write('\n'.join(head) + body + '\nend Ant.FOL\n')
             print('wrote', args.module)
+            if args.build:
+                build(args.module)
         else:
             print(body)
 

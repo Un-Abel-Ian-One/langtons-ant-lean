@@ -3,6 +3,15 @@ A first-order proof found by `tools/fo_search.py`:
 
     (forall x. forall y. R(x,y)) -> forall y. forall x. R(x,y)
 
+A proof for people, following the proof the search found (the derivation
+below is a Hilbert proof of the same formula):
+
+    Assume ∀x ∀y R(x, y).
+    Let a be arbitrary.
+    Let b be arbitrary.
+    R(b, a): by ∀x ∀y R(x, y) at b, a.
+    This proves (∀x ∀y R(x, y)) → ∀x ∀y R(y, x).
+
 The derivation is for the checker of `Lpl/FOL.lean`; the kernel checks it in chunks
 (`checkDeriv_append`). By `provable_iff_ant` (`Lpl/FOLAnt.lean`) the ant accepts it.
 Generated: do not edit.

@@ -3,6 +3,17 @@ A first-order proof found by `tools/fo_search.py`:
 
     exists x. (P(x) -> forall y. P(y))
 
+A proof for people, following the proof the search found (the derivation
+below is a Hilbert proof of the same formula):
+
+    ∃x (P(x) → ∀y P(y)): suppose ∀x ¬(P(x) → ∀y P(y)).
+      By ∀x ¬(P(x) → ∀y P(y)) at an arbitrary a: ¬(P(a) → ∀x P(x)); but P(a) → ∀x P(x), a
+          contradiction.
+        Assume P(a).
+        Let b be arbitrary.
+        P(b): by ∀x ¬(P(x) → ∀y P(y)) at b.
+    This proves ∃x (P(x) → ∀y P(y)).
+
 The derivation is for the checker of `Lpl/FOL.lean`; the kernel checks it in chunks
 (`checkDeriv_append`). By `provable_iff_ant` (`Lpl/FOLAnt.lean`) the ant accepts it.
 Generated: do not edit.

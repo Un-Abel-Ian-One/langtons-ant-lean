@@ -3,6 +3,18 @@ A first-order proof found by `tools/fo_search.py`:
 
     (exists x. forall y. R(x,y)) -> forall y. exists x. R(x,y)
 
+A proof for people, following the proof the search found (the derivation
+below is a Hilbert proof of the same formula):
+
+    Assume ∃x ∀y R(x, y).
+    Let a be arbitrary.
+    We show ∃x R(x, a). Suppose ∀x ¬R(x, a).
+    From ∃x ∀y R(x, y), take b with ∀x R(b, x).
+    Taking b in ∀x ¬R(x, a): ¬R(b, a).
+    Taking a in ∀x R(b, x): R(b, a).
+    This contradicts ¬R(b, a).
+    This proves (∃x ∀y R(x, y)) → ∀x ∃y R(y, x).
+
 The derivation is for the checker of `Lpl/FOL.lean`; the kernel checks it in chunks
 (`checkDeriv_append`). By `provable_iff_ant` (`Lpl/FOLAnt.lean`) the ant accepts it.
 Generated: do not edit.

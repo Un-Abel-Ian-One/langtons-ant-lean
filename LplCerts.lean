@@ -19,3 +19,8 @@ import LplCerts.FOSearch.Swap
 import LplCerts.FOSearch.Drinker
 import LplCerts.FOSearch.Barber
 import LplCerts.FOSearch.ExAll
+import LplCerts.FOSearch.ExImp
+import LplCerts.FOSearch.P23
+import LplCerts.FOSearch.P35
+import LplCerts.FOSearch.P41
+import LplCerts.FOSearch.Equiv

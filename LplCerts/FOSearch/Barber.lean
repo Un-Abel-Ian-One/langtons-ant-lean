@@ -3,6 +3,18 @@ A first-order proof found by `tools/fo_search.py`:
 
     ~(exists x. forall y. (R(y,x) <-> ~R(y,y)))
 
+A proof for people, following the proof the search found (the derivation
+below is a Hilbert proof of the same formula):
+
+    We show ¬(∃x ∀y (R(y, x) ↔ ¬R(y, y))). Suppose ∃x ∀y (R(y, x) ↔ ¬R(y, y)).
+    From ∃x ∀y (R(y, x) ↔ ¬R(y, y)), take a with ∀x (R(x, a) ↔ ¬R(x, x)).
+    Taking a in ∀x (R(x, a) ↔ ¬R(x, x)): R(a, a) ↔ ¬R(a, a).
+    From R(a, a) ↔ ¬R(a, a): R(a, a) → ¬R(a, a) and ¬R(a, a) → R(a, a).
+    By R(a, a) → ¬R(a, a), ¬R(a, a) either way.
+    By ¬R(a, a) → R(a, a), R(a, a) either way.
+    This contradicts ¬R(a, a).
+    This proves ¬(∃x ∀y (R(y, x) ↔ ¬R(y, y))).
+
 The derivation is for the checker of `Lpl/FOL.lean`; the kernel checks it in chunks
 (`checkDeriv_append`). By `provable_iff_ant` (`Lpl/FOLAnt.lean`) the ant accepts it.
 Generated: do not edit.
