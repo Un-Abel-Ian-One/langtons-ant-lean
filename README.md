@@ -1294,6 +1294,19 @@ them stay in that grammar. The Lean file proves it in general:
 With the screen of the other 17-symbol candidates in that archive, Meredith's 19-symbol single
 axioms in `→` and `⊥` are the shortest.
 
+**The ant checks derivations from a single axiom** (`Lpl/SingleAxiomAnt.lean`). A derivation
+from one axiom is encoded with the node table of the derivation checker above and lines of a new
+kind: an instance of the axiom (one pointer per axiom variable) or modus ponens. The instance
+check chases every position of the axiom's pattern from the line's node, comparing pointers, so a
+repeated variable gets the same formula each time. **`encCheckFor_derivable`** (standard axioms):
+what the check accepts is a derivation. The check is a register program, so the generic compiler
+turns it into an ant layout: **`single_ant_decides`**, the ant ends on the head of sink 1 exactly
+when its input encodes a derivation of `φ` from the axiom. For Ulrich's u4: **`u4_ant_accepts`**,
+the ant accepts a 299-bit encoding of the three-line derivation of the next formula in u4's chain,
+and **`u4_ant_never_id`**, joining the ant to `Lpl/Ulrich.lean`: whatever the width and the input,
+the ant never accepts a derivation of `p → p` from u4. The ant theorems rest on the gadget facts,
+like every layout theorem (see "Trust and axioms").
+
 ## A verified prover
 
 Standard axioms only. Completeness says a derivation of every tautology exists; here a program
