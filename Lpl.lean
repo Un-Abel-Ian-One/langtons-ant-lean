@@ -65,6 +65,8 @@ import Lpl.LemmaProofs
 import Lpl.SparseCert
 import Lpl.SparseTree
 import Lpl.Condensed
+import Lpl.Ulrich
+import Lpl.F17
 import Lpl.KnownRegion
 import Lpl.Merge
 import Lpl.LocalGadgets

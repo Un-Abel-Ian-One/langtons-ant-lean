@@ -1242,6 +1242,58 @@ at most about 7 GB per module. Nothing shorter than 25 proves any of these five 
 instances; what their shortest proofs are, between 25 and the bounds over the building blocks, is
 open.
 
+**An open problem: Ulrich's u4** (`Lpl/Ulrich.lean`, standard axioms only). The shortest single
+axioms for positive implication (`→` alone, rules substitution and modus ponens) known are
+Meredith's, of 17 symbols. Ulrich reduced the question whether a shorter one exists to four
+formulas of 15 symbols; Fitelson and Peltier (*J. Automated Reasoning* 70, 2026) refuted three
+and left `u4 = ((x → y) → z) → ((y → (z → u)) → (y → u))` open. Condensed detachment from u4
+alone (`tools/condensed.py` with u4 as its only axiom) finds exactly **one** new most general
+theorem at every proof size up to 41, each u4 applied to the one before: a single chain, which
+never reaches `A → A`. B. Yoo's preprint (Zenodo 21987699, August 2026) proves that this is the
+whole story; `Lpl/Ulrich.lean` redoes the proof in this project's terms, about shapes and sizes of
+formulas only. Write `C a b r = (a → (b → r)) → (a → r)`; a formula is **Good** if it is an
+instance of u4 or `C a b r` for a pair with `R a b`, where `R a (C p a c)` and
+`R a b → R (b → r) (a → r)`.
+
+* **`interlock`**: if `R a b`, neither of `a`, `b` is the other one followed by `→ W`.
+  **`no_major`**: so `a → (b → r)` with `R a b` is never Good, and a Good major premise of
+  modus ponens is always an instance of u4.
+* **`Good.mp`**, **`Good.subst`**, **`Derivable.good`**: everything derivable from u4 is Good.
+  **`not_good_id`**: no `Q → Q` is Good.
+* **`not_single_axiom`**: u4 is a theorem (`u4_provable`), and so is `A → A`, but `A → A` does
+  not follow from u4. Checked in under 2 seconds.
+
+With Fitelson and Peltier's reduction this settles the question: the shortest single axioms for
+positive implication have 17 symbols.
+
+**A new result: F17 is not a single axiom** (`Lpl/F17.lean`, standard axioms only). For classical
+logic in `→` and `⊥` with condensed detachment, Meredith's single axioms have 19 symbols. The
+archive accompanying *New Short(est) Single Axioms for Classical Logic* (Fitelson, Walsh and
+OpenAI Codex, release of 17 October 2026) lists one 17-symbol candidate as unresolved:
+`F17 = ((((p → q) → ⊥) → r) → s) → ((s → p) → (t → p))`. It is a tautology (`f17_taut`), but it
+derives neither `p → p`, nor `⊥ → p`, nor `p → (q → p)` (`not_derivable_id`, `not_derivable_efq`,
+`not_derivable_k`), so it is not a single axiom (`not_single_axiom`). Checked in 6 seconds.
+
+How it was found. Small non-deterministic matrices do not refute F17 (`tools/nmatrix_sat.py`, a
+SAT encoding run with the CaDiCaL that ships with Lean: none with up to 6 values), so the
+invariant is not of the finite-model kind. `tools/given_clause.py` saturates by formula size: every
+theorem of F17 with a derivation whose formulas have at most 33 symbols is an instance of one of
+523 most general theorems, and none is `p → p`. `tools/core_grammar.py` showed that all 523 are
+built from **six cores** (F17 itself and five others, of 9 to 25 symbols) by two operations,
+**prefix** `F ↦ a → F` and **wrap** `F ↦ (F → s) → (t → s)`; all 869,000 detachments between
+them stay in that grammar. The Lean file proves it in general:
+
+* `G` is the set of instances of the six cores, closed under prefix and wrap. **`G.two`**: every
+  formula in `G` has at least two antecedents along its right spine, so `p → p` is not in `G`.
+* **`G.mp`**: `G` is closed under modus ponens, by induction on size. A prefixed or wrapped major
+  premise is immediate. For a core, the minor premise is split by how it is in `G`: F17 applied to
+  cores 1, 2 and 4 gives cores 3, 6 and 5, and every other case makes a formula a proper part of
+  itself.
+* **`Derivable.good`**: everything F17 derives by substitution and modus ponens is in `G`.
+
+With the screen of the other 17-symbol candidates in that archive, Meredith's 19-symbol single
+axioms in `→` and `⊥` are the shortest.
+
 ## A verified prover
 
 Standard axioms only. Completeness says a derivation of every tautology exists; here a program
