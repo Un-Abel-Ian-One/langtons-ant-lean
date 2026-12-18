@@ -531,6 +531,18 @@ a proof of the conjecture cannot follow the highway's direction through a counti
 invariant of the starting grid. It must allow the direction to depend on the grid in
 arbitrarily complicated ways.
 
+**What the barrier cannot do** (`Lpl/ReadoutLimits.lean`, standard axioms only). The barrier is a
+proof by contradiction through pigeonhole: two grids with the same readout and different
+answers. So it needs a question with two answers. `ReadoutDecides Q` says that an additive readout
+through a finite abelian group decides `Q` for every state. **`readoutDecides_const`**: a question
+with one answer is decided by the zero readout into `ZMod 1`; **`two_answers_of_not_readoutDecides`**:
+if no readout decides `Q`, both answers occur. Under the conjecture every ant settles, so
+**`readoutDecides_settling`**: settling is decided by a readout, and
+**`not_conjecture_of_settling_barrier`**: a readout barrier for settling would disprove the
+conjecture. The barriers limit how the conjecture can be proved; they cannot supply the
+contradiction a proof of it needs. The same holds for the single-axiom barrier
+`no_finite_readout` below.
+
 ## The conjecture restated: every ant becomes a head
 
 `Lpl/HeadIff.lean`, standard axioms only. A **head** at `g ∈ G` (`IsHead g s`) is a state
